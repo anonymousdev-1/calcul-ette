@@ -57,7 +57,7 @@ final class SearchViewController: UIViewController {
     private var lastPageReached = false
     private var searchTask: DispatchWorkItem?
 
-    private var showsVideos: Bool { searchController.searchBar.selectedScopeButtonIndex == 1 }
+    private var showsVideos: Bool { searchController.searchBar.selectedScopeButtonIndex == 0 }
     private var kindIndex: Int { kindSegmented.selectedSegmentIndex }
 
     override func viewDidLoad() {
@@ -76,7 +76,7 @@ final class SearchViewController: UIViewController {
         if autoSearchStarOnAppear, let star = UserPreferences.shared.starToFind, !star.isEmpty {
             UserPreferences.shared.starToFind = nil
             searchController.searchBar.text = star
-            searchController.searchBar.selectedScopeButtonIndex = 0
+            searchController.searchBar.selectedScopeButtonIndex = 1
             kindSegmented.selectedSegmentIndex = 1
             updateScopeUI()
             performSearch(reset: true)
@@ -96,7 +96,7 @@ final class SearchViewController: UIViewController {
         searchController.searchBar.placeholder = "Vidéos, stars, chaînes…"
         searchController.searchBar.searchBarStyle = .minimal
         searchController.searchBar.showsScopeBar = true
-        searchController.searchBar.scopeButtonTitles = ["Comptes", "Vidéos"]
+        searchController.searchBar.scopeButtonTitles = ["Vidéos", "Comptes"]
         searchController.searchBar.selectedScopeButtonIndex = 0
         searchController.hidesNavigationBarDuringPresentation = false
         navigationItem.searchController = searchController
@@ -207,7 +207,7 @@ final class SearchViewController: UIViewController {
 
     private func applyPresets() {
         if let index = presetKindIndex {
-            searchController.searchBar.selectedScopeButtonIndex = 0
+            searchController.searchBar.selectedScopeButtonIndex = 1
             kindSegmented.selectedSegmentIndex = min(index, kindSegmented.numberOfSegments - 1)
         }
         updateScopeUI()
@@ -663,7 +663,7 @@ extension SearchViewController: UITableViewDataSource, UITableViewDelegate {
         switch row {
         case .query(let text):
             searchController.searchBar.text = text
-            searchController.searchBar.selectedScopeButtonIndex = 1
+            searchController.searchBar.selectedScopeButtonIndex = 0
             updateScopeUI()
             performSearch(reset: true)
         case .profile(let profile):
