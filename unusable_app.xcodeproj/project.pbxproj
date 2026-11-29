@@ -1,6 +1,3 @@
-{
-
-{
 // !$*UTF8*$!
 {
 	archiveVersion = 1;
@@ -10,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A9802762476DBDB16285E795 /* Pods_unusable_app.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CD94CC2A08DA85EDDBBE04AB /* Pods_unusable_app.framework */; };
 		AD13B92727352B6D006676C2 /* BannerCollectionViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD13B92527352B6D006676C2 /* BannerCollectionViewCell.swift */; };
 		AD13B92827352B6D006676C2 /* BannerCollectionViewCell.xib in Resources */ = {isa = PBXBuildFile; fileRef = AD13B92627352B6D006676C2 /* BannerCollectionViewCell.xib */; };
 		AD13B92B273542F4006676C2 /* SettingsViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD13B92A273542F4006676C2 /* SettingsViewController.swift */; };
@@ -137,6 +135,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		860FADDC2C51D7FD83DF1A12 /* Pods-unusable_app.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-unusable_app.debug.xcconfig"; path = "Target Support Files/Pods-unusable_app/Pods-unusable_app.debug.xcconfig"; sourceTree = "<group>"; };
 		AD13B92527352B6D006676C2 /* BannerCollectionViewCell.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = BannerCollectionViewCell.swift; sourceTree = "<group>"; };
 		AD13B92627352B6D006676C2 /* BannerCollectionViewCell.xib */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.xib; path = BannerCollectionViewCell.xib; sourceTree = "<group>"; };
 		AD13B92A273542F4006676C2 /* SettingsViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsViewController.swift; sourceTree = "<group>"; };
@@ -263,6 +262,8 @@
 		ADF1C4DD251CF97A00FC0242 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		ADF1C4DF251CF97A00FC0242 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		ADF1C4E7251D35B400FC0242 /* APIService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIService.swift; sourceTree = "<group>"; };
+		CD94CC2A08DA85EDDBBE04AB /* Pods_unusable_app.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_unusable_app.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		DCC1A15A506C6DBBC1E673E1 /* Pods-unusable_app.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-unusable_app.release.xcconfig"; path = "Target Support Files/Pods-unusable_app/Pods-unusable_app.release.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -270,6 +271,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A9802762476DBDB16285E795 /* Pods_unusable_app.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -279,8 +281,18 @@
 		139F2DFDA0FD401C28D02480 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
+				CD94CC2A08DA85EDDBBE04AB /* Pods_unusable_app.framework */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		92838AE6B1E73D472DEF418C /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				860FADDC2C51D7FD83DF1A12 /* Pods-unusable_app.debug.xcconfig */,
+				DCC1A15A506C6DBBC1E673E1 /* Pods-unusable_app.release.xcconfig */,
+			);
+			path = Pods;
 			sourceTree = "<group>";
 		};
 		AD13B92427352B6D006676C2 /* BannerCell */ = {
@@ -635,7 +647,8 @@
 			children = (
 				ADF1C4D0251CF97600FC0242 /* unusable_app */,
 				ADF1C4CF251CF97600FC0242 /* Products */,
-						139F2DFDA0FD401C28D02480 /* Frameworks */,
+				92838AE6B1E73D472DEF418C /* Pods */,
+				139F2DFDA0FD401C28D02480 /* Frameworks */,
 			);
 			sourceTree = "<group>";
 		};
@@ -703,10 +716,12 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = ADF1C4E2251CF97A00FC0242 /* Build configuration list for PBXNativeTarget "unusable_app" */;
 			buildPhases = (
-						ADF1C4CA251CF97600FC0242 /* Sources */,
+				450C00A101B729046D35B6FD /* [CP] Check Pods Manifest.lock */,
+				ADF1C4CA251CF97600FC0242 /* Sources */,
 				ADF1C4CB251CF97600FC0242 /* Frameworks */,
 				ADF1C4CC251CF97600FC0242 /* Resources */,
-					);
+				9C9E3F2E7734344A2078B36C /* [CP] Embed Pods Frameworks */,
+			);
 			buildRules = (
 			);
 			dependencies = (
@@ -805,6 +820,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		450C00A101B729046D35B6FD /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -812,26 +828,35 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"${PODS_PODFILE_DIR_PATH}/Podfile.lock",
 				"${PODS_ROOT}/Manifest.lock",
 			);
+			name = "[CP] Check Pods Manifest.lock";
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(DERIVED_FILE_DIR)/Pods-unusable_app-checkManifestLockResult.txt",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
+			shellScript = "diff \"${PODS_PODFILE_DIR_PATH}/Podfile.lock\" \"${PODS_ROOT}/Manifest.lock\" > /dev/null\nif [ $? != 0 ] ; then\n    # print error to STDERR\n    echo \"error: The sandbox is not in sync with the Podfile.lock. Run 'pod install' or update your CocoaPods installation.\" >&2\n    exit 1\nfi\n# This output is used by Xcode 'outputs' to avoid re-running this script phase.\necho \"SUCCESS\" > \"${SCRIPT_OUTPUT_FILE_0}\"\n";
 			showEnvVarsInLog = 0;
 		};
+		9C9E3F2E7734344A2078B36C /* [CP] Embed Pods Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
 			);
 			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-unusable_app/Pods-unusable_app-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-unusable_app/Pods-unusable_app-frameworks-${CONFIGURATION}-output-files.xcfilelist",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-unusable_app/Pods-unusable_app-frameworks.sh\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -1061,6 +1086,7 @@
 		};
 		ADF1C4E3251CF97A00FC0242 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = 860FADDC2C51D7FD83DF1A12 /* Pods-unusable_app.debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -1081,6 +1107,7 @@
 		};
 		ADF1C4E4251CF97A00FC0242 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = DCC1A15A506C6DBBC1E673E1 /* Pods-unusable_app.release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_STYLE = Automatic;
@@ -1123,5 +1150,4 @@
 /* End XCConfigurationList section */
 	};
 	rootObject = ADF1C4C6251CF97600FC0242 /* Project object */;
-
 }
