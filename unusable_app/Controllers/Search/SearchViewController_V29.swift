@@ -382,8 +382,7 @@ final class SearchViewController: UIViewController {
             } catch {
                 await MainActor.run {
                     guard gen == self.generation else { return }
-                    self.loading = false
-                    self.refreshControl.endRefreshing()
+                    self.finishLoading()
                     self.showEmptyState(error.localizedDescription)
                 }
             }
@@ -401,6 +400,8 @@ final class SearchViewController: UIViewController {
         videos = []
         profiles = []
         lastPageReached = false
+        // Increment generation to cancel any in-flight request before starting a new one
+        generation += 1
         applySnapshot()
         if !currentQuery.isEmpty { performSearch(reset: true) }
     }

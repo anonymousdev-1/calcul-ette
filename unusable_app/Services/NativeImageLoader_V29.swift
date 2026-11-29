@@ -27,6 +27,10 @@ final class NativeImageLoader {
                                           diskPath: "unusable_app_thumbnails")
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         configuration.timeoutIntervalForRequest = 20
+        configuration.httpAdditionalHeaders = [
+            "Referer": "https://www.pornhub.com/",
+            "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X)"
+        ]
         session = URLSession(configuration: configuration)
     }
 

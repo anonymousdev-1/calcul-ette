@@ -285,18 +285,39 @@ final class VideoDetailViewController: UIViewController {
                 self.playButton.isEnabled = true
 
                 if let stream = stream {
-                    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-                    try? AVAudioSession.sharedInstance().setActive(true)
-                    let player = AVPlayer(url: stream)
-                    let controller = AVPlayerViewController()
-                    controller.player = player
-                    controller.modalPresentationStyle = .fullScreen
-                    self.present(controller, animated: true) { player.play() }
+                    self.playWithFallback(stream: stream, video: v)
                 } else {
                     self.openWebPlayback(v)
                 }
             }
         }
+    }
+
+    private func playWithFallback(stream: URL, video: Video) {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        try? AVAudioSession.sharedInstance().setActive(true)
+
+        let item = AVPlayerItem(url: stream)
+        let player = AVPlayer(playerItem: item)
+        let controller = AVPlayerViewController()
+        controller.player = player
+        controller.modalPresentationStyle = .fullScreen
+
+        // Observe player item status for fallback on failure (e.g. expired token → 410/403)
+        var observation: NSKeyValueObservation?
+        observation = item.observe(\.status, options: [.new, .initial]) { [weak self, weak controller, weak observation] item, _ in
+            guard let self = self else { return }
+            if item.status == .failed {
+                observation?.invalidate()
+                controller?.dismiss(animated: true) {
+                    self.openWebPlayback(video)
+                }
+            } else if item.status == .readyToPlay {
+                observation?.invalidate()
+            }
+        }
+
+        self.present(controller, animated: true) { player.play() }
     }
 
     private func openWebPlayback(_ v: Video) {

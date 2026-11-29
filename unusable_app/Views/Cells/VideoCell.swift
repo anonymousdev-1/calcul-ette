@@ -110,8 +110,11 @@ final class VideoCell: UICollectionViewCell {
         }
         metaLabel.text = meta.joined(separator: " · ")
         
+        let placeholder = UIImage(systemName: "photo.fill")?.withTintColor(.tertiaryLabel, renderingMode: .alwaysOriginal)
         if let url = URL(string: video.thumb ?? video.default_thumb ?? "") {
-            thumbnailView.setImage(with: url)
+            thumbnailView.setImage(with: url, placeholder: placeholder)
+        } else {
+            thumbnailView.image = placeholder
         }
         
         accessibilityLabel = video.title ?? "Vidéo"
