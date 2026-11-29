@@ -1,0 +1,24 @@
+name: unusable_app - unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ipa:
+    uses: Jeho974/ipa-build-template/.github/workflows/build-unsigned-ipa.yml@main
+    permissions:
+      contents: write
+    with:
+      kind: xcode
+      project_dir: .
+      project: unusable_app.xcodeproj
+      scheme: unusable_app
+      app_name: unusable_app
+      configuration: Release
+      runner: macos-26
+      bundle_id: com.anonymous.unusable_app
+      source_name: unusable_app
