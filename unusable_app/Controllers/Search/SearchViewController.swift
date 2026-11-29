@@ -676,7 +676,7 @@ extension SearchViewController: UITableViewDataSource, UITableViewDelegate {
 final class CategoryPickerViewController: UITableViewController {
     private let categories: [String]
     private let selected: String?
-    var onSelect: ((String) -> Void)?
+    var onSelect: ((String?) -> Void)?
 
     init(categories: [String], selected: String?) {
         self.categories = ["Toutes"] + categories

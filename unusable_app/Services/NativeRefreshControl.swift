@@ -24,8 +24,10 @@ final class NativeBottomRefreshControl: UIControl {
     private var originalInset: UIEdgeInsets = .zero
     
     var isLoading: Bool { isRefreshing }
-    var tintColor: UIColor = .systemOrange {
-        didSet { indicator.color = tintColor; label.textColor = tintColor }
+    // Note: ne pas appeler cette propriété `tintColor` : UIControl définit déjà
+    // `tintColor` comme `UIColor?`, ce qui empêche une redéfinition non optionnelle.
+    var accentColor: UIColor = .systemOrange {
+        didSet { indicator.color = accentColor; label.textColor = accentColor }
     }
     
     override init(frame: CGRect) {
@@ -56,8 +58,8 @@ final class NativeBottomRefreshControl: UIControl {
             heightAnchor.constraint(equalToConstant: 44)
         ])
         
-        indicator.color = tintColor
-        label.textColor = tintColor
+        indicator.color = accentColor
+        label.textColor = accentColor
     }
     
     func attach(to scrollView: UIScrollView) {
