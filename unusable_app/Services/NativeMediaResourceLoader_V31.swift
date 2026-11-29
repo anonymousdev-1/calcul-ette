@@ -65,7 +65,9 @@ final class NativeMediaResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
            let dataRequest = loadingRequest.dataRequest,
            dataRequest.requestedLength > 0 {
             let start = dataRequest.requestedOffset
-            let length = min(dataRequest.requestedLength, Int64(2 * 1024 * 1024))
+            let requested = dataRequest.requestedLength
+            let cap: Int64 = 2 * 1024 * 1024
+            let length = requested < cap ? requested : cap
             request.setValue("bytes=\(start)-\(start + length - 1)", forHTTPHeaderField: "Range")
         }
 
