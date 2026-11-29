@@ -40,8 +40,9 @@ final class NativeVideoPlayerViewController: AVPlayerViewController {
         statusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
             guard item.status == .failed else { return }
             let base = item.error?.localizedDescription ?? "Flux vidéo indisponible"
-            let detail = self.loader?.lastFailure ?? ""
-            let message = [base, sourceDetail.isEmpty ? nil : sourceDetail, detail.isEmpty ? nil : detail]
+            let source = self?.sourceDetail ?? ""
+            let detail = self?.loader?.lastFailure ?? ""
+            let message = [base, source.isEmpty ? nil : source, detail.isEmpty ? nil : detail]
                 .compactMap { $0 }.joined(separator: " · ")
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
