@@ -1,0 +1,54 @@
+# Codemagic configuration for unusable_app V29 unsigned IPA
+# Schema officiel: https://codemagic.io/codemagic-schema.json
+# Pour l'utiliser dans Codemagic: copier ce fichier en racine sous le nom codemagic.yaml
+# puis Start new build > branche main > workflow V29 Unsigned IPA
+
+workflows:
+  v29-unsigned-ipa:
+    name: V29 Unsigned IPA (LiveContainer)
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      vars:
+        XCODE_PROJECT: unusable_app_V29.xcodeproj
+        XCODE_SCHEME: unusable_app
+        APP_NAME: unusable_app
+        BUNDLE_ID: com.anonymous.unusable_app
+      xcode: latest
+    scripts:
+      - name: Verify Xcode project
+        script: |
+          set -e
+          xcodebuild -version
+          test -f "$CM_BUILD_DIR/$XCODE_PROJECT/project.pbxproj"
+          echo "Project: $XCODE_PROJECT, scheme: $XCODE_SCHEME"
+      - name: Build unsigned archive
+        script: |
+          set -e
+          xcodebuild archive \
+            -project "$CM_BUILD_DIR/$XCODE_PROJECT" \
+            -scheme "$XCODE_SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            -archivePath "$CM_BUILD_DIR/build/app.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+      - name: Package unsigned IPA
+        script: |
+          set -e
+          APP="$CM_BUILD_DIR/build/app.xcarchive/Products/Applications/$APP_NAME.app"
+          test -d "$APP"
+          rm -rf "$APP/_CodeSignature" "$APP/embedded.mobileprovision"
+          mkdir -p "$CM_BUILD_DIR/build/Payload"
+          cp -R "$APP" "$CM_BUILD_DIR/build/Payload/"
+          (cd "$CM_BUILD_DIR/build" && zip -qry "$APP_NAME.ipa" Payload)
+          ls -lh "$CM_BUILD_DIR/build/$APP_NAME.ipa"
+      - name: Verify bundle identifier
+        script: |
+          set -e
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$CM_BUILD_DIR/build/Payload/$APP_NAME.app/Info.plist"
+    artifacts:
+      - build/*.ipa
+      - /tmp/xcodebuild_logs/*.log
