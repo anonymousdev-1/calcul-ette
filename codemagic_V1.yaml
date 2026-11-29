@@ -1,0 +1,39 @@
+# Codemagic configuration for unusable_app V28 unsigned IPA
+
+# App configuration
+app_name: unusable_app
+
+# iOS build configuration
+ios:
+  project_path: unusable_app.xcodeproj
+  scheme: unusable_app
+  export_method: ad-hoc
+  build_type: Release
+
+# Export options for unsigned IPA
+export_options:
+  unsigned: true
+  skip_install: false
+  preserve_signing_identifiers: false
+  compile_bitcode: false
+  strip_swift_symbols: false
+
+# Codemagic branches
+codemagic_branches:
+  only:
+    - main
+
+# Post-build actions
+primary_script:
+  - echo "V28 IPA build completed successfully"
+  - echo "IPA path: $CI_IPA_PATH"
+  - echo "Bundle ID: com.anonymous.unusable_app"
+
+upload_artifact: true
+artifact_name: unusable_app_V28
+artifact_paths:
+  - unusable_app_V28.ipa
+
+# Versioning
+versioning:
+  # Codemagic auto-increment or manual

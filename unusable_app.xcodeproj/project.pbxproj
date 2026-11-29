@@ -296,7 +296,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				7D1DBA83F5517888388F38D2,
-				147344676AA627E6476082C2,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
