@@ -22,3 +22,4 @@ jobs:
       runner: macos-26
       bundle_id: com.anonymous.unusable_app
       source_name: unusable_app
+      release: false
