@@ -2,49 +2,28 @@
 //  SearchViewController.swift
 //  unusable_app
 //
-//  V28: Native Search with autocomplete - zero dependencies
+//  V28: Native search - videos + real profiles, straight-only
 //
 
 import UIKit
 
-final class SearchViewController: UIViewController, UISearchResultsUpdating, UISearchControllerDelegate, UISearchBarDelegate, UICollectionViewDelegate, UIScrollViewDelegate {
-    
+final class SearchViewController: UIViewController {
     var embedded = false
     var presetKindIndex: Int?
     var autoSearchStarOnAppear = false
-    
+    var screenTitle: String?
+
     private let searchController = UISearchController(searchResultsController: nil)
-    private let scopeSegmented = UISegmentedControl(items: ["Comptes", "Vidéos"])
     private let kindSegmented = UISegmentedControl(items: ["Tous", "Stars", "Modèles", "Chaînes"])
-    
-    private let suggestionsContainer: UIView = {
-        let v = UIView()
-        v.translatesAutoresizingMaskIntoConstraints = false
-        v.isHidden = true
-        v.backgroundColor = .systemGroupedBackground
-        return v
-    }()
-    
-    private let suggestionsSegmented: UISegmentedControl = {
-        let c = UISegmentedControl(items: ["Vidéos", "Stars", "Modèles", "Chaînes"])
-        c.translatesAutoresizingMaskIntoConstraints = false
-        c.selectedSegmentIndex = 0
-        return c
-    }()
-    
-    private let suggestionsTable: UITableView = {
-        let t = UITableView(frame: .zero, style: .insetGrouped)
-        t.translatesAutoresizingMaskIntoConstraints = false
-        t.register(UITableViewCell.self, forCellReuseIdentifier: "SuggestionCell")
-        t.separatorStyle = .none
-        t.backgroundColor = .clear
-        t.isScrollEnabled = false
-        return t
-    }()
-    
+    private let kindContainer = UIView()
+
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private let refreshControl = UIRefreshControl()
+
+    private let suggestionsContainer = UIView()
+    private let suggestionsTable = UITableView(frame: .zero, style: .insetGrouped)
+
     private let statusLabel: UILabel = {
         let l = UILabel()
         l.translatesAutoresizingMaskIntoConstraints = false
@@ -56,150 +35,166 @@ final class SearchViewController: UIViewController, UISearchResultsUpdating, UIS
         l.isHidden = true
         return l
     }()
-    
+
+    private enum SuggestionRow {
+        case query(String)
+        case profile(ProfileResult)
+    }
+
+    private struct SuggestionSection {
+        let title: String
+        let rows: [SuggestionRow]
+    }
+
+    private var suggestionSections: [SuggestionSection] = []
     private var videos: [Video] = []
     private var profiles: [ProfileResult] = []
-    private var searchSuggestions: SearchSuggestions?
     private var filters = SearchFilters()
     private var currentQuery = ""
     private var page = 1
     private var generation = 0
     private var loading = false
     private var lastPageReached = false
-    
-    private var showsVideos: Bool { scopeSegmented.selectedSegmentIndex == 1 }
+    private var searchTask: DispatchWorkItem?
+
+    private var showsVideos: Bool { searchController.searchBar.selectedScopeButtonIndex == 1 }
     private var kindIndex: Int { kindSegmented.selectedSegmentIndex }
-    
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemGroupedBackground
-        setupSearchController()
-        setupScopeControls()
-        setupSuggestionsContainer()
+        setupNavigation()
+        setupKindControl()
         setupCollectionView()
-        setupSuggestionsTable()
+        setupSuggestions()
+        setupStatusLabel()
         applyPresets()
     }
-    
+
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        collectionView.reloadData()
-        guard autoSearchStarOnAppear, let star = UserPreferences.shared.starToFind else { return }
-        UserPreferences.shared.starToFind = nil
-        searchController.searchBar.text = star
-        scopeSegmented.selectedSegmentIndex = 0
-        kindSegmented.selectedSegmentIndex = 1
-        updateScopeVisibility()
-        searchController.isActive = true
-        performSearch(reset: true)
+        if autoSearchStarOnAppear, let star = UserPreferences.shared.starToFind, !star.isEmpty {
+            UserPreferences.shared.starToFind = nil
+            searchController.searchBar.text = star
+            searchController.searchBar.selectedScopeButtonIndex = 0
+            kindSegmented.selectedSegmentIndex = 1
+            updateScopeUI()
+            performSearch(reset: true)
+        }
     }
-    
-    private func setupSearchController() {
+
+    // MARK: - Setup
+
+    private func setupNavigation() {
+        title = screenTitle ?? "Recherche"
+        navigationItem.largeTitleDisplayMode = .never
+
         searchController.searchResultsUpdater = self
         searchController.delegate = self
         searchController.searchBar.delegate = self
         searchController.obscuresBackgroundDuringPresentation = false
-        searchController.searchBar.placeholder = "Rechercher vidéos, stars, chaînes…"
+        searchController.searchBar.placeholder = "Vidéos, stars, chaînes…"
         searchController.searchBar.searchBarStyle = .minimal
-        searchController.searchBar.setValue("Annuler", forKey: "cancelButtonText")
+        searchController.searchBar.showsScopeBar = true
+        searchController.searchBar.scopeButtonTitles = ["Comptes", "Vidéos"]
+        searchController.searchBar.selectedScopeButtonIndex = 0
         searchController.hidesNavigationBarDuringPresentation = false
-        
-        if #available(iOS 13.0, *) {
-            searchController.searchBar.searchTextField.clearButtonMode = .whileEditing
-        }
-        
         navigationItem.searchController = searchController
         navigationItem.hidesSearchBarWhenScrolling = false
         definesPresentationContext = true
-        
-        scopeSegmented.selectedSegmentIndex = 0
-        scopeSegmented.addTarget(self, action: #selector(onScopeChanged), for: .valueChanged)
-        searchController.searchBar.scopeButtonTitles = ["Comptes", "Vidéos"]
-        searchController.searchBar.showsScopeBar = true
-        searchController.searchBar.delegate = self
+
+        navigationItem.rightBarButtonItem = UIBarButtonItem(image: UIImage(systemName: "slider.horizontal.3"),
+                                                            style: .plain,
+                                                            target: self,
+                                                            action: #selector(onFilterTap))
+        navigationItem.rightBarButtonItem?.accessibilityLabel = "Filtres"
     }
-    
-    private func setupScopeControls() {
+
+    private func setupKindControl() {
+        kindContainer.translatesAutoresizingMaskIntoConstraints = false
+        kindSegmented.translatesAutoresizingMaskIntoConstraints = false
         kindSegmented.selectedSegmentIndex = 0
         kindSegmented.addTarget(self, action: #selector(onKindChanged), for: .valueChanged)
-        kindSegmented.isHidden = true
-    }
-    
-    private func setupSuggestionsContainer() {
-        view.addSubview(suggestionsContainer)
+        kindContainer.addSubview(kindSegmented)
+        view.addSubview(kindContainer)
+
         NSLayoutConstraint.activate([
-            suggestionsContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            suggestionsContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            suggestionsContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            suggestionsContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            kindContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            kindContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            kindContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            kindContainer.heightAnchor.constraint(equalToConstant: 44),
+
+            kindSegmented.leadingAnchor.constraint(equalTo: kindContainer.leadingAnchor, constant: 16),
+            kindSegmented.trailingAnchor.constraint(equalTo: kindContainer.trailingAnchor, constant: -16),
+            kindSegmented.centerYAnchor.constraint(equalTo: kindContainer.centerYAnchor)
         ])
-        
-        suggestionsContainer.addSubview(suggestionsSegmented)
-        NSLayoutConstraint.activate([
-            suggestionsSegmented.topAnchor.constraint(equalTo: suggestionsContainer.topAnchor, constant: 12),
-            suggestionsSegmented.leadingAnchor.constraint(equalTo: suggestionsContainer.leadingAnchor, constant: 16),
-            suggestionsSegmented.trailingAnchor.constraint(equalTo: suggestionsContainer.trailingAnchor, constant: -16),
-            suggestionsSegmented.heightAnchor.constraint(equalToConstant: 36)
-        ])
-        suggestionsSegmented.addTarget(self, action: #selector(onSuggestionTabChanged), for: .valueChanged)
-        
-        suggestionsContainer.addSubview(suggestionsTable)
-        NSLayoutConstraint.activate([
-            suggestionsTable.topAnchor.constraint(equalTo: suggestionsSegmented.bottomAnchor, constant: 8),
-            suggestionsTable.leadingAnchor.constraint(equalTo: suggestionsContainer.leadingAnchor),
-            suggestionsTable.trailingAnchor.constraint(equalTo: suggestionsContainer.trailingAnchor),
-            suggestionsTable.bottomAnchor.constraint(equalTo: suggestionsContainer.bottomAnchor)
-        ])
-        suggestionsTable.delegate = self
-        suggestionsTable.dataSource = self
     }
-    
-    private func makeLayout() -> UICollectionViewLayout {
-        let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .fractionalHeight(1)))
-        item.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6)
-        
-        let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .absolute(170), heightDimension: .absolute(240)), subitems: [item, item])
-        
-        let section = NSCollectionLayoutSection(group: group)
-        section.orthogonalScrollingBehavior = .continuousGroupLeadingBoundary
-        section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16)
-        section.interGroupSpacing = 12
-        
-        return UICollectionViewCompositionalLayout(section: section)
-    }
-    
+
     private func setupCollectionView() {
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.delegate = self
         collectionView.backgroundColor = .clear
+        collectionView.keyboardDismissMode = .onDrag
         collectionView.register(VideoCell.self, forCellWithReuseIdentifier: VideoCell.reuseID)
         collectionView.register(ProfileCell.self, forCellWithReuseIdentifier: ProfileCell.reuseID)
-        
+
+        refreshControl.tintColor = .systemOrange
+        refreshControl.addTarget(self, action: #selector(onRefresh), for: .valueChanged)
+        collectionView.refreshControl = refreshControl
+
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
-            collectionView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            collectionView.topAnchor.constraint(equalTo: kindContainer.bottomAnchor),
             collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        
-        refreshControl.tintColor = .systemOrange
-        refreshControl.addTarget(self, action: #selector(onRefresh), for: .valueChanged)
-        collectionView.refreshControl = refreshControl
-        
+
         dataSource = UICollectionViewDiffableDataSource<Int, String>(collectionView: collectionView) { [weak self] cv, ip, id in
             guard let self = self else { return nil }
             if self.showsVideos {
                 let cell = cv.dequeueReusableCell(withReuseIdentifier: VideoCell.reuseID, for: ip) as! VideoCell
-                if let v = self.videos.first(where: { ($0.videoID ?? "") == id }) { cell.configure(with: v) }
+                if let video = self.videos.first(where: { $0.videoID == id }) { cell.configure(with: video) }
                 return cell
             }
             let cell = cv.dequeueReusableCell(withReuseIdentifier: ProfileCell.reuseID, for: ip) as! ProfileCell
-            if let p = self.profiles.first(where: { $0.id == id }) { cell.configure(with: p, kind: self.kindForIndex(self.kindIndex)) }
+            if let profile = self.profiles.first(where: { $0.id == id }) {
+                cell.configure(with: profile, kind: profile.kind)
+            }
             return cell
         }
-        
+    }
+
+    private func setupSuggestions() {
+        suggestionsContainer.translatesAutoresizingMaskIntoConstraints = false
+        suggestionsContainer.backgroundColor = .systemGroupedBackground
+        suggestionsContainer.isHidden = true
+        view.addSubview(suggestionsContainer)
+
+        suggestionsTable.translatesAutoresizingMaskIntoConstraints = false
+        suggestionsTable.dataSource = self
+        suggestionsTable.delegate = self
+        suggestionsTable.register(UITableViewCell.self, forCellReuseIdentifier: "SuggestionCell")
+        suggestionsTable.backgroundColor = .systemGroupedBackground
+        suggestionsTable.keyboardDismissMode = .onDrag
+        suggestionsTable.rowHeight = 52
+        suggestionsContainer.addSubview(suggestionsTable)
+
+        NSLayoutConstraint.activate([
+            suggestionsContainer.topAnchor.constraint(equalTo: kindContainer.bottomAnchor),
+            suggestionsContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            suggestionsContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            suggestionsContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            suggestionsTable.topAnchor.constraint(equalTo: suggestionsContainer.topAnchor),
+            suggestionsTable.leadingAnchor.constraint(equalTo: suggestionsContainer.leadingAnchor),
+            suggestionsTable.trailingAnchor.constraint(equalTo: suggestionsContainer.trailingAnchor),
+            suggestionsTable.bottomAnchor.constraint(equalTo: suggestionsContainer.bottomAnchor)
+        ])
+    }
+
+    private func setupStatusLabel() {
         view.addSubview(statusLabel)
         NSLayoutConstraint.activate([
             statusLabel.centerXAnchor.constraint(equalTo: collectionView.centerXAnchor),
@@ -208,128 +203,172 @@ final class SearchViewController: UIViewController, UISearchResultsUpdating, UIS
             statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32)
         ])
     }
-    
-    private func setupSuggestionsTable() {
-        suggestionsTable.rowHeight = 56
-        suggestionsTable.sectionHeaderHeight = 32
-    }
-    
+
     private func applyPresets() {
-        if let i = presetKindIndex {
-            scopeSegmented.selectedSegmentIndex = 0
-            kindSegmented.selectedSegmentIndex = i
+        if let index = presetKindIndex {
+            searchController.searchBar.selectedScopeButtonIndex = 0
+            kindSegmented.selectedSegmentIndex = min(index, kindSegmented.numberOfSegments - 1)
         }
-        updateScopeVisibility()
+        updateScopeUI()
+        showEmptyState("Saisissez un terme pour rechercher.")
     }
-    
-    private func updateScopeVisibility() {
-        kindSegmented.isHidden = showsVideos
-        searchController.searchBar.scopeButtonTitles = showsVideos ? nil : ["Tous", "Stars", "Modèles", "Chaînes"]
-        searchController.searchBar.selectedScopeButtonIndex = kindIndex
+
+    private func makeLayout() -> UICollectionViewLayout {
+        UICollectionViewCompositionalLayout { [weak self] _, _ in
+            guard let self = self else { return nil }
+            if self.showsVideos { return self.videoSection() }
+            return self.profileSection()
+        }
     }
-    
-    func searchControllerDidBecomeActive(_ sc: UISearchController) {
-        if !sc.searchBar.text!.isEmpty { showSuggestions() }
+
+    private func videoSection() -> NSCollectionLayoutSection {
+        let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(0.5),
+                                                            heightDimension: .fractionalHeight(1)))
+        item.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+        let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .fractionalWidth(1),
+                                                                        heightDimension: .absolute(232)),
+                                                       subitems: [item, item])
+        let section = NSCollectionLayoutSection(group: group)
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 10, bottom: 24, trailing: 10)
+        return section
     }
-    
-    func searchControllerDidEndActive(_ sc: UISearchController) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.hideSuggestions() }
+
+    private func profileSection() -> NSCollectionLayoutSection {
+        let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1.0 / 3.0),
+                                                            heightDimension: .fractionalHeight(1)))
+        item.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+        let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .fractionalWidth(1),
+                                                                        heightDimension: .absolute(168)),
+                                                       subitems: [item, item, item])
+        let section = NSCollectionLayoutSection(group: group)
+        section.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 10, bottom: 24, trailing: 10)
+        return section
     }
-    
-    func updateSearchResults(for sc: UISearchController) {
-        let t = sc.searchBar.text ?? ""
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(debouncedSuggest(_:)), object: nil)
-        perform(#selector(debouncedSuggest(_:)), with: t, afterDelay: 0.25)
+
+    private func updateScopeUI() {
+        let videos = showsVideos
+        kindContainer.isHidden = videos
+        navigationItem.rightBarButtonItem?.isEnabled = videos
+        collectionView.setCollectionViewLayout(makeLayout(), animated: false)
     }
-    
-    func searchBarSearchButtonClicked(_ sb: UISearchBar) {
-        sb.resignFirstResponder()
-        hideSuggestions()
-        performSearch(reset: true)
+
+    // MARK: - Suggestions
+
+    private func scheduleSuggestions(for text: String) {
+        searchTask?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.loadSuggestions(for: text) }
+        searchTask = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28, execute: work)
     }
-    
-    func searchBar(_ sb: UISearchBar, selectedScopeButtonIndexDidChange idx: Int) {
-        kindSegmented.selectedSegmentIndex = idx
-        onKindChanged()
-    }
-    
-    @objc private func debouncedSuggest(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard t.count >= 2 else {
-            searchSuggestions = nil
+
+    private func loadSuggestions(for text: String) {
+        let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.count >= 2 else {
+            suggestionSections = []
             suggestionsTable.reloadData()
             suggestionsContainer.isHidden = true
             return
         }
+
         Task { [weak self] in
-            do {
-                let s = try await ModernAPIService.shared.searchSuggestions(query: t)
-                await MainActor.run { [weak self] in
-                    guard let self = self else { return }
-                    self.searchSuggestions = s
-                    self.suggestionsTable.reloadData()
-                    self.suggestionsContainer.isHidden = false
-                }
-            } catch {
-                await MainActor.run { [weak self] in self?.searchSuggestions = nil; self?.suggestionsTable.reloadData() }
+            guard let self = self else { return }
+            let suggestions = (try? await ModernAPIService.shared.searchSuggestions(query: term)) ?? SearchSuggestions()
+            await MainActor.run {
+                self.suggestionSections = self.buildSections(from: suggestions)
+                self.suggestionsTable.reloadData()
+                self.suggestionsContainer.isHidden = self.suggestionSections.isEmpty
             }
         }
     }
-    
-    @objc private func onSuggestionTabChanged() { suggestionsTable.reloadData() }
-    
-    private func showSuggestions() { if searchSuggestions != nil { suggestionsContainer.isHidden = false } }
-    private func hideSuggestions() { suggestionsContainer.isHidden = true }
-    
-    @objc private func onScopeChanged() {
-        ThemeManager.shared.haptic()
-        updateScopeVisibility()
-        hideSuggestions()
-        restartSearch()
+
+    private func buildSections(from suggestions: SearchSuggestions) -> [SuggestionSection] {
+        var sections: [SuggestionSection] = []
+
+        let queries = Array(suggestions.queries.prefix(6))
+        if !queries.isEmpty {
+            sections.append(SuggestionSection(title: "Recherches suggérées", rows: queries.map { .query($0) }))
+        }
+
+        var profiles: [ProfileResult] = []
+        var seen = Set<String>()
+        for item in suggestions.pornstars {
+            let key = item.name.lowercased()
+            guard seen.insert(key).inserted else { continue }
+            profiles.append(ProfileResult(id: item.slug, name: item.name, kind: .pornstars,
+                                          avatarURL: nil, videoCountText: nil, viewsText: nil,
+                                          path: item.slug.hasPrefix("http") ? item.slug : "https://www.pornhub.com/pornstar/\(item.slug)"))
+        }
+        for item in suggestions.models {
+            let key = item.name.lowercased()
+            guard seen.insert(key).inserted else { continue }
+            profiles.append(ProfileResult(id: item.slug, name: item.name, kind: .models,
+                                          avatarURL: nil, videoCountText: nil, viewsText: nil,
+                                          path: item.slug.hasPrefix("http") ? item.slug : "https://www.pornhub.com/model/\(item.slug)"))
+        }
+        if !profiles.isEmpty {
+            sections.append(SuggestionSection(title: "Stars et modèles", rows: profiles.prefix(8).map { .profile($0) }))
+        }
+
+        let channels = Array(suggestions.channels.prefix(6))
+        if !channels.isEmpty {
+            let rows = channels.map { item in
+                ProfileResult(id: item.slug, name: item.name, kind: .channels,
+                              avatarURL: nil, videoCountText: nil, viewsText: nil,
+                              path: item.slug.hasPrefix("http") ? item.slug : "https://www.pornhub.com/channels/\(item.slug)")
+            }
+            sections.append(SuggestionSection(title: "Chaînes", rows: rows.map { .profile($0) }))
+        }
+
+        return sections
     }
-    
-    @objc private func onKindChanged() {
-        ThemeManager.shared.haptic()
-        searchController.searchBar.selectedScopeButtonIndex = kindIndex
-        hideSuggestions()
-        restartSearch()
-    }
-    
-    @objc private func onRefresh() { restartSearch() }
-    
-    private func restartSearch() {
-        page = 1; videos = []; profiles = []; lastPageReached = false
-        applySnapshot()
-        if !currentQuery.isEmpty { performSearch(reset: false) }
-    }
-    
+
+    // MARK: - Search
+
     private func performSearch(reset: Bool) {
-        let t = searchController.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !t.isEmpty else { currentQuery = ""; videos = []; profiles = []; refreshControl.endRefreshing(); applySnapshot(); return }
-        if reset { page = 1; videos = []; profiles = []; lastPageReached = false }
-        currentQuery = t
+        let term = searchController.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !term.isEmpty else {
+            currentQuery = ""
+            videos = []
+            profiles = []
+            applySnapshot()
+            showEmptyState("Saisissez un terme pour rechercher.")
+            return
+        }
+        if reset {
+            page = 1
+            videos = []
+            profiles = []
+            lastPageReached = false
+        }
+        guard !loading else { return }
+        currentQuery = term
         generation += 1
-        let gen = generation, pg = page, sv = showsVideos, ki = kindIndex, flt = filters
+        let gen = generation
+        let pageToLoad = page
+        let videosMode = showsVideos
+        let kind = kindForIndex(kindIndex)
+        let activeFilters = filters
         loading = true
-        
+        statusLabel.isHidden = true
+
         Task { [weak self] in
             guard let self = self else { return }
             do {
-                if sv {
-                    let found = try await ModernAPIService.shared.searchVideos(query: t, filters: flt, page: pg)
+                if videosMode {
+                    let found = try await ModernAPIService.shared.searchVideos(query: term, filters: activeFilters, page: pageToLoad)
                     await MainActor.run {
                         guard gen == self.generation else { return }
-                        let known = Set(self.videos.compactMap { $0.videoID })
-                        self.videos.append(contentsOf: found.filter { !known.contains($0.videoID ?? "") })
-                        self.lastPageReached = found.count < 30
+                        let known = Set(self.videos.map { $0.videoID })
+                        self.videos.append(contentsOf: found.filter { !known.contains($0.videoID) })
+                        self.lastPageReached = found.count < 24
                         self.finishLoading()
                     }
                 } else {
                     let found: [ProfileResult]
-                    if ki == 0 { found = await ModernAPIService.shared.searchAllProfiles(query: t, page: pg) }
-                    else {
-                        let k: ProfileKind = ki == 1 ? .pornstars : (ki == 2 ? .models : .channels)
-                        found = (try? await ModernAPIService.shared.searchProfiles(query: t, kind: k, page: pg)) ?? []
+                    if self.kindIndex == 0 {
+                        found = await ModernAPIService.shared.searchAllProfiles(query: term, page: pageToLoad)
+                    } else {
+                        found = (try? await ModernAPIService.shared.searchProfiles(query: term, kind: kind, page: pageToLoad)) ?? []
                     }
                     await MainActor.run {
                         guard gen == self.generation else { return }
@@ -340,659 +379,341 @@ final class SearchViewController: UIViewController, UISearchResultsUpdating, UIS
                     }
                 }
             } catch {
-                await MainActor.run { guard gen == self.generation else { return }; self.finishLoading(); self.statusLabel.text = error.localizedDescription; self.statusLabel.isHidden = false }
+                await MainActor.run {
+                    guard gen == self.generation else { return }
+                    self.loading = false
+                    self.refreshControl.endRefreshing()
+                    self.showEmptyState(error.localizedDescription)
+                }
             }
         }
     }
-    
-    private func finishLoading() { loading = false; refreshControl.endRefreshing(); applySnapshot() }
-    
-    func scrollViewDidScroll(_ sv: UIScrollView) {
-        guard !loading, !lastPageReached, !currentQuery.isEmpty, sv.contentSize.height > sv.bounds.height else { return }
-        if sv.contentOffset.y > sv.contentSize.height - sv.bounds.height - 240 {
-            page += 1; performSearch(reset: false)
+
+    private func finishLoading() {
+        loading = false
+        refreshControl.endRefreshing()
+        applySnapshot()
+    }
+
+    private func restartSearch() {
+        page = 1
+        videos = []
+        profiles = []
+        lastPageReached = false
+        applySnapshot()
+        if !currentQuery.isEmpty { performSearch(reset: true) }
+    }
+
+    private func applySnapshot() {
+        var snapshot = NSDiffableDataSourceSnapshot<Int, String>()
+        snapshot.appendSections([0])
+        if showsVideos {
+            snapshot.appendItems(videos.map { $0.videoID }, toSection: 0)
+        } else {
+            snapshot.appendItems(profiles.map { $0.id }, toSection: 0)
+        }
+        dataSource.apply(snapshot, animatingDifferences: false)
+
+        let count = snapshot.numberOfItems
+        if count == 0 {
+            showEmptyState(currentQuery.isEmpty ? "Saisissez un terme pour rechercher." : "Aucun résultat.")
+        } else {
+            statusLabel.isHidden = true
         }
     }
-    
+
+    private func showEmptyState(_ text: String) {
+        statusLabel.text = text
+        statusLabel.isHidden = false
+    }
+
+    private func kindForIndex(_ index: Int) -> ProfileKind {
+        switch index {
+        case 1: return .pornstars
+        case 2: return .models
+        default: return .channels
+        }
+    }
+
+    // MARK: - Actions
+
+    @objc private func onKindChanged() {
+        ThemeManager.shared.haptic()
+        hideSuggestions()
+        restartSearch()
+    }
+
+    @objc private func onRefresh() {
+        page = 1
+        videos = []
+        profiles = []
+        lastPageReached = false
+        performSearch(reset: true)
+    }
+
     @objc private func onFilterTap() {
         ThemeManager.shared.haptic()
         let sheet = UIAlertController(title: "Filtres", message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Catégorie: \(filters.categoryLabel ?? "Toutes")", style: .default) { [weak self] _ in self?.pickCategory() })
-        sheet.addAction(UIAlertAction(title: "Tri: \(filters.sort.label)", style: .default) { [weak self] _ in self?.pickSort() })
-        sheet.addAction(UIAlertAction(title: "Durée min: \(filters.minimumDurationMinutes) min", style: .default) { [weak self] _ in self?.showOptions("Durée minimale", ["0","5","10","20","30"]) { v in self?.filters.minimumDurationMinutes = Int(v) ?? 0; self?.performSearch(reset: true) } })
-        sheet.addAction(UIAlertAction(title: "Note min: \(filters.minimumRating)", style: .default) { [weak self] _ in self?.showOptions("Note minimale", ["50","70","80","85","90"]) { v in self?.filters.minimumRating = Int(v) ?? 80; self?.performSearch(reset: true) } })
-        sheet.addAction(UIAlertAction(title: filters.onlyHD ? "HD: activé" : "HD: désactivé", style: .default) { [weak self] _ in self?.filters.onlyHD.toggle(); self?.performSearch(reset: true) })
-        sheet.addAction(UIAlertAction(title: "Réinitialiser", style: .destructive) { [weak self] _ in self?.filters = SearchFilters(); self?.performSearch(reset: true) })
+        sheet.addAction(UIAlertAction(title: "Catégorie : \(filters.categoryLabel ?? "Toutes")", style: .default) { [weak self] _ in
+            self?.presentCategoryPicker()
+        })
+        sheet.addAction(UIAlertAction(title: "Tri : \(filters.sort.label)", style: .default) { [weak self] _ in
+            self?.presentSortPicker()
+        })
+        sheet.addAction(UIAlertAction(title: "Durée min : \(filters.minimumDurationMinutes) min", style: .default) { [weak self] _ in
+            self?.presentOptions(title: "Durée minimale", options: ["0", "5", "10", "20", "30"]) { value in
+                self?.filters.minimumDurationMinutes = Int(value) ?? 0
+                self?.performSearch(reset: true)
+            }
+        })
+        sheet.addAction(UIAlertAction(title: "Note min : \(filters.minimumRating)", style: .default) { [weak self] _ in
+            self?.presentOptions(title: "Note minimale", options: ["0", "50", "70", "80", "85", "90"]) { value in
+                self?.filters.minimumRating = Int(value) ?? 80
+                self?.performSearch(reset: true)
+            }
+        })
+        sheet.addAction(UIAlertAction(title: filters.onlyHD ? "HD : activé" : "HD : désactivé", style: .default) { [weak self] _ in
+            self?.filters.onlyHD.toggle()
+            self?.performSearch(reset: true)
+        })
+        sheet.addAction(UIAlertAction(title: "Réinitialiser", style: .destructive) { [weak self] _ in
+            self?.filters = SearchFilters()
+            self?.performSearch(reset: true)
+        })
         sheet.addAction(UIAlertAction(title: "Annuler", style: .cancel))
-        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItem
         present(sheet, animated: true)
     }
-    
-    private func pickCategory() {
-        Task { [weak self] in
-            let items = try? await ModernAPIService.shared.categories()
-            await MainActor.run { [weak self] in
-                guard let self = self else { return }
-                var opts = ["Toutes"]; opts.append(contentsOf: (items ?? []).prefix(60).map { $0.name })
-                self.showOptions("Catégorie", opts) { v in
-                    if v == "Toutes" { self.filters.category = nil; self.filters.categoryLabel = nil }
-                    else { self.filters.category = v; self.filters.categoryLabel = v }
-                    self.performSearch(reset: true)
-                }
+
+    private func presentSortPicker() {
+        presentOptions(title: "Trier par", options: VideoSort.allCases.map { $0.label }) { [weak self] value in
+            guard let self = self else { return }
+            if let sort = VideoSort.allCases.first(where: { $0.label == value }) {
+                self.filters.sort = sort
+                self.performSearch(reset: true)
             }
         }
     }
-    
-    private func pickSort() {
-        showOptions("Tri", VideoSort.allCases.map { $0.label }) { [weak self] v in
-            for o in VideoSort.allCases where o.label == v { self?.filters.sort = o }
-            self?.performSearch(reset: true)
+
+    private func presentOptions(title: String, options: [String], completion: @escaping (String) -> Void) {
+        let sheet = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
+        for option in options {
+            sheet.addAction(UIAlertAction(title: option, style: .default) { _ in completion(option) })
         }
+        sheet.addAction(UIAlertAction(title: "Annuler", style: .cancel))
+        sheet.popoverPresentationController?.barButtonItem = navigationItem.rightBarButtonItem
+        present(sheet, animated: true)
     }
-    
-    private func showOptions(_ title: String, _ opts: [String], _ pick: @escaping (String) -> Void) {
-        let s = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
-        for o in opts { s.addAction(UIAlertAction(title: o, style: .default) { _ in pick(o) }) }
-        s.addAction(UIAlertAction(title: "Annuler", style: .cancel))
-        s.popoverPresentationController?.sourceView = view
-        present(s, animated: true)
-    }
-    
-    private func kindForIndex(_ idx: Int) -> ProfileKind {
-        idx == 1 ? .pornstars : (idx == 2 ? .models : .channels)
-    }
-    
-    private func applySnapshot() {
-        var snap = NSDiffableDataSourceSnapshot<Int, String>()
-        snap.appendSections([0])
-        if showsVideos { snap.appendItems(videos.map { $0.videoID ?? UUID().uuidString }, toSection: 0) }
-        else { snap.appendItems(profiles.map { $0.id }, toSection: 0) }
-        dataSource.apply(snap, animatingDifferences: false)
-        if snap.numberOfItems == 0 {
-            statusLabel.text = currentQuery.isEmpty ? "Saisissez un terme." : "Aucun résultat."
-            statusLabel.isHidden = false
-        } else { statusLabel.isHidden = true }
-    }
-    
-    func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
-        guard let id = dataSource?.itemIdentifier(for: ip) else { return }
-        ThemeManager.shared.haptic()
-        if showsVideos {
-            guard let v = videos.first(where: { ($0.videoID ?? "") == id }) else { return }
-            let d = VideoDetailViewController(); d.video = v; d.modalPresentationStyle = .pageSheet
-            if #available(iOS 15.0, *) { d.sheetPresentationController?.detents = [.large()]; d.sheetPresentationController?.prefersGrabberVisible = true; d.sheetPresentationController?.preferredCornerRadius = 24 }
-            present(d, animated: true)
-        } else {
-            guard let p = profiles.first(where: { $0.id == id }) else { return }
-            let d = ProfileDetailViewController(); d.profile = p; d.modalPresentationStyle = .pageSheet
-            if #available(iOS 15.0, *) { d.sheetPresentationController?.detents = [.large()]; d.sheetPresentationController?.prefersGrabberVisible = true; d.sheetPresentationController?.preferredCornerRadius = 24 }
-            present(d, animated: true)
-        }
-    }
-    
-    func searchForCategory(_ cat: String) {
-        scopeSegmented.selectedSegmentIndex = 1
-        updateScopeVisibility()
-        searchController.searchBar.text = cat
-        performSearch(reset: true)
-    }
-    
-    @objc private func onScopeChanged() {
-        ThemeManager.shared.haptic()
-        updateScopeVisibility()
-        hideSuggestions()
-        restartSearch()
-    }
-    
-    @objc private func onKindChanged() {
-        ThemeManager.shared.haptic()
-        searchController.searchBar.selectedScopeButtonIndex = kindIndex
-        hideSuggestions()
-        restartSearch()
-    }
-    
-    @objc private func onSuggestionTabChanged() { suggestionsTable.reloadData() }
-    
-    private func showSuggestions() { if searchSuggestions != nil { suggestionsContainer.isHidden = false } }
-    private func hideSuggestions() { suggestionsContainer.isHidden = true }
-    
-    private func kindForIndex(_ idx: Int) -> ProfileKind { idx == 1 ? .pornstars : (idx == 2 ? .models : .channels) }
-    
-    private func applySnapshot() {
-        var snap = NSDiffableDataSourceSnapshot<Int, String>()
-        snap.appendSections([0])
-        if showsVideos { snap.appendItems(videos.map { $0.videoID ?? UUID().uuidString }, toSection: 0) }
-        else { snap.appendItems(profiles.map { $0.id }, toSection: 0) }
-        dataSource.apply(snap, animatingDifferences: false)
-        if snap.numberOfItems == 0 {
-            statusLabel.text = currentQuery.isEmpty ? "Saisissez un terme." : "Aucun résultat."
-            statusLabel.isHidden = false
-        } else { statusLabel.isHidden = true }
-    }
-    
-    // MARK: - Suggestions Table
-    
-    private func setupSuggestionsTable() {
-        suggestionsTable.rowHeight = 56
-        suggestionsTable.sectionHeaderHeight = 32
-    }
-    
-    @objc private func debouncedSuggest(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard t.count >= 2 else {
-            searchSuggestions = nil
-            suggestionsTable.reloadData()
-            suggestionsContainer.isHidden = true
-            return
-        }
-        Task { [weak self] in
-            do {
-                let s = try await ModernAPIService.shared.searchSuggestions(query: t)
-                await MainActor.run { [weak self] in
-                    guard let self = self else { return }
-                    self.searchSuggestions = s
-                    self.suggestionsTable.reloadData()
-                    self.suggestionsContainer.isHidden = false
-                }
-            } catch {
-                await MainActor.run { [weak self] in self?.searchSuggestions = nil; self?.suggestionsTable.reloadData() }
-            }
-        }
-    }
-    
-    @objc private func onSuggestionTabChanged() { suggestionsTable.reloadData() }
-    
-    private func showSuggestions() { if searchSuggestions != nil { suggestionsContainer.isHidden = false } }
-    private func hideSuggestions() { suggestionsContainer.isHidden = true }
-    
-    func searchControllerDidBecomeActive(_ sc: UISearchController) {
-        if !sc.searchBar.text!.isEmpty { showSuggestions() }
-    }
-    
-    func searchControllerDidEndActive(_ sc: UISearchController) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.hideSuggestions() }
-    }
-    
-    func updateSearchResults(for sc: UISearchController) {
-        let t = sc.searchBar.text ?? ""
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(debouncedSuggest(_:)), object: nil)
-        perform(#selector(debouncedSuggest(_:)), with: t, afterDelay: 0.25)
-    }
-    
-    func searchBarSearchButtonClicked(_ sb: UISearchBar) {
-        sb.resignFirstResponder()
-        hideSuggestions()
-        performSearch(reset: true)
-    }
-    
-    func searchBar(_ sb: UISearchBar, selectedScopeButtonIndexDidChange idx: Int) {
-        kindSegmented.selectedSegmentIndex = idx
-        onKindChanged()
-    }
-    
-    private func setupSuggestionsContainer() {
-        view.addSubview(suggestionsContainer)
-        NSLayoutConstraint.activate([
-            suggestionsContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            suggestionsContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            suggestionsContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            suggestionsContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
-        
-        suggestionsContainer.addSubview(suggestionsSegmented)
-        NSLayoutConstraint.activate([
-            suggestionsSegmented.topAnchor.constraint(equalTo: suggestionsContainer.topAnchor, constant: 12),
-            suggestionsSegmented.leadingAnchor.constraint(equalTo: suggestionsContainer.leadingAnchor, constant: 16),
-            suggestionsSegmented.trailingAnchor.constraint(equalTo: suggestionsContainer.trailingAnchor, constant: -16),
-            suggestionsSegmented.heightAnchor.constraint(equalToConstant: 36)
-        ])
-        suggestionsSegmented.addTarget(self, action: #selector(onSuggestionTabChanged), for: .valueChanged)
-        
-        suggestionsContainer.addSubview(suggestionsTable)
-        NSLayoutConstraint.activate([
-            suggestionsTable.topAnchor.constraint(equalTo: suggestionsSegmented.bottomAnchor, constant: 8),
-            suggestionsTable.leadingAnchor.constraint(equalTo: suggestionsContainer.leadingAnchor),
-            suggestionsTable.trailingAnchor.constraint(equalTo: suggestionsContainer.trailingAnchor),
-            suggestionsTable.bottomAnchor.constraint(equalTo: suggestionsContainer.bottomAnchor)
-        ])
-        suggestionsTable.delegate = self
-        suggestionsTable.dataSource = self
-    }
-    
-    private func setupScopeControls() {
-        kindSegmented.selectedSegmentIndex = 0
-        kindSegmented.addTarget(self, action: #selector(onKindChanged), for: .valueChanged)
-        kindSegmented.isHidden = true
-    }
-    
-    private func setupSearchController() {
-        searchController.searchResultsUpdater = self
-        searchController.delegate = self
-        searchController.searchBar.delegate = self
-        searchController.obscuresBackgroundDuringPresentation = false
-        searchController.searchBar.placeholder = "Rechercher vidéos, stars, chaînes…"
-        searchController.searchBar.searchBarStyle = .minimal
-        searchController.searchBar.setValue("Annuler", forKey: "cancelButtonText")
-        searchController.hidesNavigationBarDuringPresentation = false
-        
-        if #available(iOS 13.0, *) {
-            searchController.searchBar.searchTextField.clearButtonMode = .whileEditing
-        }
-        
-        navigationItem.searchController = searchController
-        navigationItem.hidesSearchBarWhenScrolling = false
-        definesPresentationContext = true
-        
-        scopeSegmented.selectedSegmentIndex = 0
-        scopeSegmented.addTarget(self, action: #selector(onScopeChanged), for: .valueChanged)
-        searchController.searchBar.scopeButtonTitles = ["Comptes", "Vidéos"]
-        searchController.searchBar.showsScopeBar = true
-        searchController.searchBar.delegate = self
-    }
-    
-    private func setupScopeControls() {
-        kindSegmented.selectedSegmentIndex = 0
-        kindSegmented.addTarget(self, action: #selector(onKindChanged), for: .valueChanged)
-        kindSegmented.isHidden = true
-    }
-    
-    private func setupSuggestionsContainer() {
-        view.addSubview(suggestionsContainer)
-        NSLayoutConstraint.activate([
-            suggestionsContainer.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            suggestionsContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            suggestionsContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            suggestionsContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
-        
-        suggestionsContainer.addSubview(suggestionsSegmented)
-        NSLayoutConstraint.activate([
-            suggestionsSegmented.topAnchor.constraint(equalTo: suggestionsContainer.topAnchor, constant: 12),
-            suggestionsSegmented.leadingAnchor.constraint(equalTo: suggestionsContainer.leadingAnchor, constant: 16),
-            suggestionsSegmented.trailingAnchor.constraint(equalTo: suggestionsContainer.trailingAnchor, constant: -16),
-            suggestionsSegmented.heightAnchor.constraint(equalToConstant: 36)
-        ])
-        suggestionsSegmented.addTarget(self, action: #selector(onSuggestionTabChanged), for: .valueChanged)
-        
-        suggestionsContainer.addSubview(suggestionsTable)
-        NSLayoutConstraint.activate([
-            suggestionsTable.topAnchor.constraint(equalTo: suggestionsSegmented.bottomAnchor, constant: 8),
-            suggestionsTable.leadingAnchor.constraint(equalTo: suggestionsContainer.leadingAnchor),
-            suggestionsTable.trailingAnchor.constraint(equalTo: suggestionsContainer.trailingAnchor),
-            suggestionsTable.bottomAnchor.constraint(equalTo: suggestionsContainer.bottomAnchor)
-        ])
-        suggestionsTable.delegate = self
-        suggestionsTable.dataSource = self
-    }
-    
-    private func setupCollectionView() {
-        collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
-        collectionView.translatesAutoresizingMaskIntoConstraints = false
-        collectionView.delegate = self
-        collectionView.backgroundColor = .clear
-        collectionView.register(VideoCell.self, forCellWithReuseIdentifier: VideoCell.reuseID)
-        collectionView.register(ProfileCell.self, forCellWithReuseIdentifier: ProfileCell.reuseID)
-        
-        view.addSubview(collectionView)
-        NSLayoutConstraint.activate([
-            collectionView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            collectionView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
-        
-        refreshControl.tintColor = .systemOrange
-        refreshControl.addTarget(self, action: #selector(onRefresh), for: .valueChanged)
-        collectionView.refreshControl = refreshControl
-        
-        dataSource = UICollectionViewDiffableDataSource<Int, String>(collectionView: collectionView) { [weak self] cv, ip, id in
-            guard let self = self else { return nil }
-            if self.showsVideos {
-                let cell = cv.dequeueReusableCell(withReuseIdentifier: VideoCell.reuseID, for: ip) as! VideoCell
-                if let v = self.videos.first(where: { ($0.videoID ?? "") == id }) { cell.configure(with: v) }
-                return cell
-            }
-            let cell = cv.dequeueReusableCell(withReuseIdentifier: ProfileCell.reuseID, for: ip) as! ProfileCell
-            if let p = self.profiles.first(where: { $0.id == id }) { cell.configure(with: p, kind: self.kindForIndex(self.kindIndex)) }
-            return cell
-        }
-        
-        view.addSubview(statusLabel)
-        NSLayoutConstraint.activate([
-            statusLabel.centerXAnchor.constraint(equalTo: collectionView.centerXAnchor),
-            statusLabel.centerYAnchor.constraint(equalTo: collectionView.centerYAnchor),
-            statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32),
-            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32)
-        ])
-    }
-    
-    private func makeLayout() -> UICollectionViewLayout {
-        let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .fractionalHeight(1)))
-        item.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6)
-        
-        let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .absolute(170), heightDimension: .absolute(240)), subitems: [item, item])
-        
-        let section = NSCollectionLayoutSection(group: group)
-        section.orthogonalScrollingBehavior = .continuousGroupLeadingBoundary
-        section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16)
-        section.interGroupSpacing = 12
-        
-        return UICollectionViewCompositionalLayout(section: section)
-    }
-    
-    private func applyPresets() {
-        if let i = presetKindIndex {
-            scopeSegmented.selectedSegmentIndex = 0
-            kindSegmented.selectedSegmentIndex = i
-        }
-        updateScopeVisibility()
-    }
-    
-    private func updateScopeVisibility() {
-        kindSegmented.isHidden = showsVideos
-        searchController.searchBar.scopeButtonTitles = showsVideos ? nil : ["Tous", "Stars", "Modèles", "Chaînes"]
-        searchController.searchBar.selectedScopeButtonIndex = kindIndex
-    }
-    
-    func searchControllerDidBecomeActive(_ sc: UISearchController) {
-        if !sc.searchBar.text!.isEmpty { showSuggestions() }
-    }
-    
-    func searchControllerDidEndActive(_ sc: UISearchController) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.hideSuggestions() }
-    }
-    
-    func updateSearchResults(for sc: UISearchController) {
-        let t = sc.searchBar.text ?? ""
-        NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(debouncedSuggest(_:)), object: nil)
-        perform(#selector(debouncedSuggest(_:)), with: t, afterDelay: 0.25)
-    }
-    
-    func searchBarSearchButtonClicked(_ sb: UISearchBar) {
-        sb.resignFirstResponder()
-        hideSuggestions()
-        performSearch(reset: true)
-    }
-    
-    func searchBar(_ sb: UISearchBar, selectedScopeButtonIndexDidChange idx: Int) {
-        kindSegmented.selectedSegmentIndex = idx
-        onKindChanged()
-    }
-    
-    @objc private func debouncedSuggest(_ text: String) {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard t.count >= 2 else {
-            searchSuggestions = nil
-            suggestionsTable.reloadData()
-            suggestionsContainer.isHidden = true
-            return
-        }
-        Task { [weak self] in
-            do {
-                let s = try await ModernAPIService.shared.searchSuggestions(query: t)
-                await MainActor.run { [weak self] in
-                    guard let self = self else { return }
-                    self.searchSuggestions = s
-                    self.suggestionsTable.reloadData()
-                    self.suggestionsContainer.isHidden = false
-                }
-            } catch {
-                await MainActor.run { [weak self] in self?.searchSuggestions = nil; self?.suggestionsTable.reloadData() }
-            }
-        }
-    }
-    
-    @objc private func onSuggestionTabChanged() { suggestionsTable.reloadData() }
-    
-    private func showSuggestions() { if searchSuggestions != nil { suggestionsContainer.isHidden = false } }
-    private func hideSuggestions() { suggestionsContainer.isHidden = true }
-    
-    @objc private func onScopeChanged() {
-        ThemeManager.shared.haptic()
-        updateScopeVisibility()
-        hideSuggestions()
-        restartSearch()
-    }
-    
-    @objc private func onKindChanged() {
-        ThemeManager.shared.haptic()
-        searchController.searchBar.selectedScopeButtonIndex = kindIndex
-        hideSuggestions()
-        restartSearch()
-    }
-    
-    @objc private func onRefresh() { restartSearch() }
-    
-    private func restartSearch() {
-        page = 1; videos = []; profiles = []; lastPageReached = false
-        applySnapshot()
-        if !currentQuery.isEmpty { performSearch(reset: false) }
-    }
-    
-    private func performSearch(reset: Bool) {
-        let t = searchController.searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard !t.isEmpty else { currentQuery = ""; videos = []; profiles = []; refreshControl.endRefreshing(); applySnapshot(); return }
-        if reset { page = 1; videos = []; profiles = []; lastPageReached = false }
-        currentQuery = t
-        generation += 1
-        let gen = generation, pg = page, sv = showsVideos, ki = kindIndex, flt = filters
-        loading = true
-        
+
+    private func presentCategoryPicker() {
         Task { [weak self] in
             guard let self = self else { return }
-            do {
-                if sv {
-                    let found = try await ModernAPIService.shared.searchVideos(query: t, filters: flt, page: pg)
-                    await MainActor.run {
-                        guard gen == self.generation else { return }
-                        let known = Set(self.videos.compactMap { $0.videoID })
-                        self.videos.append(contentsOf: found.filter { !known.contains($0.videoID ?? "") })
-                        self.lastPageReached = found.count < 30
-                        self.finishLoading()
-                    }
-                } else {
-                    let found: [ProfileResult]
-                    if ki == 0 { found = await ModernAPIService.shared.searchAllProfiles(query: t, page: pg) }
-                    else {
-                        let k: ProfileKind = ki == 1 ? .pornstars : (ki == 2 ? .models : .channels)
-                        found = (try? await ModernAPIService.shared.searchProfiles(query: t, kind: k, page: pg)) ?? []
-                    }
-                    await MainActor.run {
-                        guard gen == self.generation else { return }
-                        let known = Set(self.profiles.map { $0.id })
-                        self.profiles.append(contentsOf: found.filter { !known.contains($0.id) })
-                        self.lastPageReached = found.count < 20
-                        self.finishLoading()
-                    }
-                }
-            } catch {
-                await MainActor.run { guard gen == self.generation else { return }; self.finishLoading(); self.statusLabel.text = error.localizedDescription; self.statusLabel.isHidden = false }
-            }
-        }
-    }
-    
-    private func finishLoading() { loading = false; refreshControl.endRefreshing(); applySnapshot() }
-    
-    func scrollViewDidScroll(_ sv: UIScrollView) {
-        guard !loading, !lastPageReached, !currentQuery.isEmpty, sv.contentSize.height > sv.bounds.height else { return }
-        if sv.contentOffset.y > sv.contentSize.height - sv.bounds.height - 240 {
-            page += 1; performSearch(reset: false)
-        }
-    }
-    
-    @objc private func onFilterTap() {
-        ThemeManager.shared.haptic()
-        let sheet = UIAlertController(title: "Filtres", message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Catégorie: \(filters.categoryLabel ?? "Toutes")", style: .default) { [weak self] _ in self?.pickCategory() })
-        sheet.addAction(UIAlertAction(title: "Tri: \(filters.sort.label)", style: .default) { [weak self] _ in self?.pickSort() })
-        sheet.addAction(UIAlertAction(title: "Durée min: \(filters.minimumDurationMinutes) min", style: .default) { [weak self] _ in self?.showOptions("Durée minimale", ["0","5","10","20","30"]) { v in self?.filters.minimumDurationMinutes = Int(v) ?? 0; self?.performSearch(reset: true) } })
-        sheet.addAction(UIAlertAction(title: "Note min: \(filters.minimumRating)", style: .default) { [weak self] _ in self?.showOptions("Note minimale", ["50","70","80","85","90"]) { v in self?.filters.minimumRating = Int(v) ?? 80; self?.performSearch(reset: true) } })
-        sheet.addAction(UIAlertAction(title: filters.onlyHD ? "HD: activé" : "HD: désactivé", style: .default) { [weak self] _ in self?.filters.onlyHD.toggle(); self?.performSearch(reset: true) })
-        sheet.addAction(UIAlertAction(title: "Réinitialiser", style: .destructive) { [weak self] _ in self?.filters = SearchFilters(); self?.performSearch(reset: true) })
-        sheet.addAction(UIAlertAction(title: "Annuler", style: .cancel))
-        sheet.popoverPresentationController?.sourceView = view
-        present(sheet, animated: true)
-    }
-    
-    private func pickCategory() {
-        Task { [weak self] in
-            let items = try? await ModernAPIService.shared.categories()
-            await MainActor.run { [weak self] in
-                guard let self = self else { return }
-                var opts = ["Toutes"]; opts.append(contentsOf: (items ?? []).prefix(60).map { $0.name })
-                self.showOptions("Catégorie", opts) { v in
-                    if v == "Toutes" { self.filters.category = nil; self.filters.categoryLabel = nil }
-                    else { self.filters.category = v; self.filters.categoryLabel = v }
+            let categories = (try? await ModernAPIService.shared.categories()) ?? []
+            await MainActor.run {
+                let picker = CategoryPickerViewController(categories: categories.map { $0.name },
+                                                          selected: self.filters.category)
+                picker.onSelect = { [weak self] name in
+                    guard let self = self else { return }
+                    self.filters.category = name
+                    self.filters.categoryLabel = name
                     self.performSearch(reset: true)
                 }
+                let nav = UINavigationController(rootViewController: picker)
+                nav.modalPresentationStyle = .pageSheet
+                if #available(iOS 15.0, *) {
+                    nav.sheetPresentationController?.detents = [.medium(), .large()]
+                    nav.sheetPresentationController?.prefersGrabberVisible = true
+                }
+                self.present(nav, animated: true)
             }
         }
     }
-    
-    private func pickSort() {
-        showOptions("Tri", VideoSort.allCases.map { $0.label }) { [weak self] v in
-            for o in VideoSort.allCases where o.label == v { self?.filters.sort = o }
-            self?.performSearch(reset: true)
+
+    private func hideSuggestions() {
+        suggestionsContainer.isHidden = true
+    }
+
+    private func presentVideo(_ video: Video) {
+        let detail = VideoDetailViewController()
+        detail.video = video
+        detail.modalPresentationStyle = .pageSheet
+        if #available(iOS 15.0, *) {
+            detail.sheetPresentationController?.detents = [.large()]
+            detail.sheetPresentationController?.prefersGrabberVisible = true
+            detail.sheetPresentationController?.preferredCornerRadius = 24
         }
+        present(detail, animated: true)
     }
-    
-    private func showOptions(_ title: String, _ opts: [String], _ pick: @escaping (String) -> Void) {
-        let s = UIAlertController(title: title, message: nil, preferredStyle: .actionSheet)
-        for o in opts { s.addAction(UIAlertAction(title: o, style: .default) { _ in pick(o) }) }
-        s.addAction(UIAlertAction(title: "Annuler", style: .cancel))
-        s.popoverPresentationController?.sourceView = view
-        present(s, animated: true)
-    }
-    
-    private func kindForIndex(_ idx: Int) -> ProfileKind { idx == 1 ? .pornstars : (idx == 2 ? .models : .channels) }
-    
-    private func applySnapshot() {
-        var snap = NSDiffableDataSourceSnapshot<Int, String>()
-        snap.appendSections([0])
-        if showsVideos { snap.appendItems(videos.map { $0.videoID ?? UUID().uuidString }, toSection: 0) }
-        else { snap.appendItems(profiles.map { $0.id }, toSection: 0) }
-        dataSource.apply(snap, animatingDifferences: false)
-        if snap.numberOfItems == 0 {
-            statusLabel.text = currentQuery.isEmpty ? "Saisissez un terme." : "Aucun résultat."
-            statusLabel.isHidden = false
-        } else { statusLabel.isHidden = true }
-    }
-    
-    func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
-        guard let id = dataSource?.itemIdentifier(for: ip) else { return }
-        ThemeManager.shared.haptic()
-        if showsVideos {
-            guard let v = videos.first(where: { ($0.videoID ?? "") == id }) else { return }
-            let d = VideoDetailViewController(); d.video = v; d.modalPresentationStyle = .pageSheet
-            if #available(iOS 15.0, *) { d.sheetPresentationController?.detents = [.large()]; d.sheetPresentationController?.prefersGrabberVisible = true; d.sheetPresentationController?.preferredCornerRadius = 24 }
-            present(d, animated: true)
-        } else {
-            guard let p = profiles.first(where: { $0.id == id }) else { return }
-            let d = ProfileDetailViewController(); d.profile = p; d.modalPresentationStyle = .pageSheet
-            if #available(iOS 15.0, *) { d.sheetPresentationController?.detents = [.large()]; d.sheetPresentationController?.prefersGrabberVisible = true; d.sheetPresentationController?.preferredCornerRadius = 24 }
-            present(d, animated: true)
+
+    private func presentProfile(_ profile: ProfileResult) {
+        let detail = ProfileDetailViewController()
+        detail.profile = profile
+        detail.kind = profile.kind
+        detail.modalPresentationStyle = .pageSheet
+        if #available(iOS 15.0, *) {
+            detail.sheetPresentationController?.detents = [.large()]
+            detail.sheetPresentationController?.prefersGrabberVisible = true
+            detail.sheetPresentationController?.preferredCornerRadius = 24
         }
-    }
-    
-    func searchForCategory(_ cat: String) {
-        scopeSegmented.selectedSegmentIndex = 1
-        updateScopeVisibility()
-        searchController.searchBar.text = cat
-        performSearch(reset: true)
+        present(detail, animated: true)
     }
 }
 
-// MARK: - Suggestions Table
+// MARK: - UISearchResultsUpdating / UISearchControllerDelegate / UISearchBarDelegate
+
+extension SearchViewController: UISearchResultsUpdating, UISearchControllerDelegate, UISearchBarDelegate {
+    func updateSearchResults(for searchController: UISearchController) {
+        scheduleSuggestions(for: searchController.searchBar.text ?? "")
+    }
+
+    func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
+        searchBar.resignFirstResponder()
+        hideSuggestions()
+        performSearch(reset: true)
+    }
+
+    func searchBarTextDidBeginEditing(_ searchBar: UISearchBar) {
+        let text = searchBar.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !text.isEmpty && !suggestionSections.isEmpty {
+            suggestionsContainer.isHidden = false
+        }
+    }
+
+    func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
+        hideSuggestions()
+    }
+
+    func searchBar(_ searchBar: UISearchBar, selectedScopeButtonIndexDidChange selectedScope: Int) {
+        ThemeManager.shared.haptic()
+        hideSuggestions()
+        updateScopeUI()
+        restartSearch()
+    }
+
+}
+
+// MARK: - Collection view
+
+extension SearchViewController: UICollectionViewDelegate {
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        guard let id = dataSource.itemIdentifier(for: indexPath) else { return }
+        ThemeManager.shared.haptic()
+        if showsVideos {
+            if let video = videos.first(where: { $0.videoID == id }) { presentVideo(video) }
+        } else if let profile = profiles.first(where: { $0.id == id }) {
+            presentProfile(profile)
+        }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === collectionView else { return }
+        guard !loading, !lastPageReached, !currentQuery.isEmpty else { return }
+        guard scrollView.contentSize.height > scrollView.bounds.height else { return }
+        let threshold = scrollView.contentSize.height - scrollView.bounds.height - 300
+        if scrollView.contentOffset.y > threshold {
+            page += 1
+            performSearch(reset: false)
+        }
+    }
+}
+
+// MARK: - Suggestions table
 
 extension SearchViewController: UITableViewDataSource, UITableViewDelegate {
-    func numberOfSections(in tv: UITableView) -> Int {
-        guard let s = searchSuggestions else { return 0 }
-        switch suggestionsSegmented.selectedSegmentIndex {
-        case 0: return s.queries.isEmpty ? 0 : 1
-        case 1: return s.pornstars.isEmpty ? 0 : 1
-        case 2: return s.models.isEmpty ? 0 : 1
-        case 3: return s.channels.isEmpty ? 0 : 1
-        default: return 0
-        }
+    func numberOfSections(in tableView: UITableView) -> Int { suggestionSections.count }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        suggestionSections[section].title
     }
-    
-    func tableView(_ tv: UITableView, titleForHeaderInSection s: Int) -> String? {
-        guard let ss = searchSuggestions else { return nil }
-        switch suggestionsSegmented.selectedSegmentIndex {
-        case 0: return ss.queries.isEmpty ? nil : "Recherches suggérées"
-        case 1: return ss.pornstars.isEmpty ? nil : "Stars"
-        case 2: return ss.models.isEmpty ? nil : "Modèles"
-        case 3: return ss.channels.isEmpty ? nil : "Chaînes"
-        default: return nil
-        }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        suggestionSections[section].rows.count
     }
-    
-    func tableView(_ tv: UITableView, numberOfRowsInSection s: Int) -> Int {
-        guard let ss = searchSuggestions else { return 0 }
-        switch suggestionsSegmented.selectedSegmentIndex {
-        case 0: return min(ss.queries.count, 10)
-        case 1: return min(ss.pornstars.count, 10)
-        case 2: return min(ss.models.count, 10)
-        case 3: return min(ss.channels.count, 10)
-        default: return 0
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "SuggestionCell", for: indexPath)
+        let row = suggestionSections[indexPath.section].rows[indexPath.row]
+        var config = cell.defaultContentConfiguration()
+        config.textProperties.adjustsFontForContentSizeCategory = true
+        config.textProperties.font = .preferredFont(forTextStyle: .body)
+        switch row {
+        case .query(let text):
+            config.text = text
+            config.image = UIImage(systemName: "magnifyingglass")
+            config.imageProperties.tintColor = .secondaryLabel
+        case .profile(let profile):
+            config.text = profile.name
+            config.secondaryText = profile.kind.label
+            config.image = UIImage(systemName: profile.kind.systemImage)
+            config.imageProperties.tintColor = .systemOrange
         }
-    }
-    
-    func tableView(_ tv: UITableView, cellForRowAt ip: IndexPath) -> UITableViewCell {
-        let cell = tv.dequeueReusableCell(withIdentifier: "SuggestionCell", for: ip)
-        guard let ss = searchSuggestions else { return cell }
-        let tab = suggestionsSegmented.selectedSegmentIndex
-        
-        var cfg = cell.defaultContentConfiguration()
-        cfg.textProperties.font = .preferredFont(forTextStyle: .body)
-        cfg.textProperties.adjustsFontForContentSizeCategory = true
-        cfg.textProperties.color = .label
-        cell.contentConfiguration = cfg
+        cell.contentConfiguration = config
         cell.backgroundColor = .secondarySystemGroupedBackground
-        cell.accessoryType = .disclosureIndicator
-        
-        switch tab {
-        case 0:
-            cfg.text = ss.queries[ip.row]
-            cfg.image = UIImage(systemName: "magnifyingglass")
-            cfg.imageProperties.tintColor = .secondaryLabel
-        case 1:
-            cfg.text = ss.pornstars[ip.row].name
-            cfg.image = UIImage(systemName: "person.fill")
-            cfg.imageProperties.tintColor = .secondaryLabel
-        case 2:
-            cfg.text = ss.models[ip.row].name
-            cfg.image = UIImage(systemName: "person.2.fill")
-            cfg.imageProperties.tintColor = .secondaryLabel
-        case 3:
-            cfg.text = ss.channels[ip.row].name
-            cfg.image = UIImage(systemName: "tv.fill")
-            cfg.imageProperties.tintColor = .secondaryLabel
-        default: break
-        }
         return cell
     }
-    
-    func tableView(_ tv: UITableView, didSelectRowAt ip: IndexPath) {
-        tv.deselectRow(at: ip, animated: true)
-        guard let ss = searchSuggestions else { return }
-        let tab = suggestionsSegmented.selectedSegmentIndex
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
         ThemeManager.shared.haptic()
-        
-        switch tab {
-        case 0:
-            searchController.searchBar.text = ss.queries[ip.row]
-            hideSuggestions(); searchController.searchBar.resignFirstResponder(); performSearch(reset: true)
-        case 1:
-            searchController.searchBar.text = ss.pornstars[ip.row].name
-            hideSuggestions(); scopeSegmented.selectedSegmentIndex = 0; kindSegmented.selectedSegmentIndex = 1; updateScopeVisibility(); searchController.searchBar.resignFirstResponder(); performSearch(reset: true)
-        case 2:
-            searchController.searchBar.text = ss.models[ip.row].name
-            hideSuggestions(); scopeSegmented.selectedSegmentIndex = 0; kindSegmented.selectedSegmentIndex = 2; updateScopeVisibility(); searchController.searchBar.resignFirstResponder(); performSearch(reset: true)
-        case 3:
-            searchController.searchBar.text = ss.channels[ip.row].name
-            hideSuggestions(); scopeSegmented.selectedSegmentIndex = 0; kindSegmented.selectedSegmentIndex = 3; updateScopeVisibility(); searchController.searchBar.resignFirstResponder(); performSearch(reset: true)
-        default: break
+        let row = suggestionSections[indexPath.section].rows[indexPath.row]
+        searchController.searchBar.resignFirstResponder()
+        hideSuggestions()
+
+        switch row {
+        case .query(let text):
+            searchController.searchBar.text = text
+            searchController.searchBar.selectedScopeButtonIndex = 1
+            updateScopeUI()
+            performSearch(reset: true)
+        case .profile(let profile):
+            presentProfile(profile)
         }
+    }
+}
+
+// MARK: - Category picker
+
+final class CategoryPickerViewController: UITableViewController {
+    private let categories: [String]
+    private let selected: String?
+    var onSelect: ((String) -> Void)?
+
+    init(categories: [String], selected: String?) {
+        self.categories = ["Toutes"] + categories
+        self.selected = selected
+        super.init(style: .insetGrouped)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "Catégorie"
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Fermer", style: .done, target: self, action: #selector(close))
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "CategoryCell")
+    }
+
+    @objc private func close() { dismiss(animated: true) }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        categories.count
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = tableView.dequeueReusableCell(withIdentifier: "CategoryCell", for: indexPath)
+        let name = categories[indexPath.row]
+        var config = cell.defaultContentConfiguration()
+        config.text = name
+        cell.contentConfiguration = config
+        let isSelected = (name == "Toutes" && selected == nil) || name == selected
+        cell.accessoryType = isSelected ? .checkmark : .none
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        let name = categories[indexPath.row]
+        onSelect?(name == "Toutes" ? nil : name)
+        dismiss(animated: true)
     }
 }

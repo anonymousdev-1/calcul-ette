@@ -3,19 +3,23 @@
 //  unusable_app
 //
 //  V28: Native account tabs - zero dependencies
+//  Logged out: local "Enregistrés" + login entry.
+//  Logged in: favourites, history, playlists and subscriptions.
 //
 
 import UIKit
 
 final class AccountTabsViewController: UIViewController {
     var presetSectionIndex: Int? = 0
-    
+    var screenTitle: String?
+
     private let segmented = UISegmentedControl(items: ["Favoris", "Historique", "Playlists", "Abonnements"])
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private let refreshControl = UIRefreshControl()
     private let statusLabel = UILabel()
-    
+    private let loginButton = UIButton(type: .system)
+
     private var videos: [Video] = []
     private var playlists: [AccountPlaylist] = []
     private var subscriptions: [ProfileResult] = []
@@ -23,23 +27,42 @@ final class AccountTabsViewController: UIViewController {
     private var page = 1
     private var loading = false
     private var lastPage = false
-    
+
+    private var isConnected: Bool {
+        AccountSession.shared.isLoggedIn && !AccountSession.shared.accountUsername.isEmpty
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemGroupedBackground
-        title = "Mon compte"
+        title = screenTitle ?? "Mon compte"
+        navigationItem.largeTitleDisplayMode = .never
         setupSegmented()
         setupCollectionView()
-        setupRefreshControl()
-        if let idx = presetSectionIndex {
+        setupStatusViews()
+        updateNavigationItem()
+        if let idx = presetSectionIndex, idx >= 0, idx < segmented.numberOfSegments {
             segmented.selectedSegmentIndex = idx
             currentSection = idx
         }
-        loadSection()
+        NotificationCenter.default.addObserver(self, selector: #selector(onSessionChanged),
+                                               name: .didUpdateAccountSession, object: nil)
+        loadSection(reset: true)
     }
-    
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        updateNavigationItem()
+        if currentSection == 0 && !isConnected {
+            loadSection(reset: true)
+        }
+    }
+
+    // MARK: - Setup
+
     private func setupSegmented() {
         segmented.translatesAutoresizingMaskIntoConstraints = false
+        segmented.selectedSegmentIndex = 0
         segmented.addTarget(self, action: #selector(onSegmentChanged), for: .valueChanged)
         view.addSubview(segmented)
         NSLayoutConstraint.activate([
@@ -49,25 +72,21 @@ final class AccountTabsViewController: UIViewController {
             segmented.heightAnchor.constraint(equalToConstant: 36)
         ])
     }
-    
-    private func makeLayout() -> UICollectionViewLayout {
-        let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1), heightDimension: .fractionalHeight(1)))
-        item.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6)
-        let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .absolute(170), heightDimension: .absolute(240)), subitems: [item, item])
-        let section = NSCollectionLayoutSection(group: group)
-        section.orthogonalScrollingBehavior = .continuousGroupLeadingBoundary
-        section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 16, bottom: 32, trailing: 16)
-        section.interGroupSpacing = 12
-        return UICollectionViewCompositionalLayout(section: section)
-    }
-    
+
     private func setupCollectionView() {
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: makeLayout())
         collectionView.translatesAutoresizingMaskIntoConstraints = false
         collectionView.backgroundColor = .clear
+        collectionView.delegate = self
+        collectionView.keyboardDismissMode = .onDrag
         collectionView.register(VideoCell.self, forCellWithReuseIdentifier: VideoCell.reuseID)
         collectionView.register(ProfileCell.self, forCellWithReuseIdentifier: ProfileCell.reuseID)
-        
+        collectionView.register(PlaylistCell.self, forCellWithReuseIdentifier: PlaylistCell.reuseID)
+
+        refreshControl.tintColor = .systemOrange
+        refreshControl.addTarget(self, action: #selector(onRefresh), for: .valueChanged)
+        collectionView.refreshControl = refreshControl
+
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
             collectionView.topAnchor.constraint(equalTo: segmented.bottomAnchor, constant: 8),
@@ -75,27 +94,29 @@ final class AccountTabsViewController: UIViewController {
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
-        
-        refreshControl.tintColor = .systemOrange
-        refreshControl.addTarget(self, action: #selector(onRefresh), for: .valueChanged)
-        collectionView.refreshControl = refreshControl
-        
+
         dataSource = UICollectionViewDiffableDataSource<Int, String>(collectionView: collectionView) { [weak self] cv, ip, id in
             guard let self = self else { return nil }
-            if self.currentSection <= 1 {
+            switch self.currentSection {
+            case 0, 1:
                 let cell = cv.dequeueReusableCell(withReuseIdentifier: VideoCell.reuseID, for: ip) as! VideoCell
-                if let v = self.videos.first(where: { ($0.videoID ?? "") == id }) { cell.configure(with: v) }
+                if let v = self.videos.first(where: { $0.videoID == id }) { cell.configure(with: v) }
                 return cell
-            } else if self.currentSection == 2 {
-                let cell = cv.dequeueReusableCell(withReuseIdentifier: VideoCell.reuseID, for: ip) as! VideoCell
+            case 2:
+                let cell = cv.dequeueReusableCell(withReuseIdentifier: PlaylistCell.reuseID, for: ip) as! PlaylistCell
+                if let p = self.playlists.first(where: { "pl:" + $0.id == id }) { cell.configure(with: p) }
                 return cell
-            } else {
+            default:
                 let cell = cv.dequeueReusableCell(withReuseIdentifier: ProfileCell.reuseID, for: ip) as! ProfileCell
-                if let p = self.subscriptions.first(where: { $0.id == id }) { cell.configure(with: p, kind: .channels) }
+                if let p = self.subscriptions.first(where: { "sub:" + $0.id == id }) {
+                    cell.configure(with: p, kind: .channels)
+                }
                 return cell
             }
         }
-        
+    }
+
+    private func setupStatusViews() {
         view.addSubview(statusLabel)
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
         statusLabel.textAlignment = .center
@@ -104,119 +125,392 @@ final class AccountTabsViewController: UIViewController {
         statusLabel.adjustsFontForContentSizeCategory = true
         statusLabel.numberOfLines = 0
         statusLabel.isHidden = true
+
+        var cfg = UIButton.Configuration.filled()
+        cfg.title = "Se connecter"
+        cfg.image = UIImage(systemName: "person.crop.circle.badge.checkmark")
+        cfg.imagePadding = 8
+        cfg.buttonSize = .large
+        cfg.cornerStyle = .large
+        cfg.baseBackgroundColor = .systemOrange
+        cfg.baseForegroundColor = .white
+        loginButton.configuration = cfg
+        loginButton.translatesAutoresizingMaskIntoConstraints = false
+        loginButton.isHidden = true
+        loginButton.addTarget(self, action: #selector(onLoginTap), for: .touchUpInside)
+
+        view.addSubview(loginButton)
         NSLayoutConstraint.activate([
-            statusLabel.centerXAnchor.constraint(equalTo: collectionView.centerXAnchor),
-            statusLabel.centerYAnchor.constraint(equalTo: collectionView.centerYAnchor),
+            statusLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            statusLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor, constant: -40),
             statusLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32),
-            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32)
+            statusLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32),
+
+            loginButton.topAnchor.constraint(equalTo: statusLabel.bottomAnchor, constant: 16),
+            loginButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            loginButton.widthAnchor.constraint(equalToConstant: 220),
+            loginButton.heightAnchor.constraint(equalToConstant: 50)
         ])
     }
-    
-    private func setupRefreshControl() {
-        refreshControl.tintColor = .systemOrange
-        refreshControl.addTarget(self, action: #selector(onRefresh), for: .valueChanged)
-        collectionView.refreshControl = refreshControl
+
+    private func makeLayout() -> UICollectionViewLayout {
+        UICollectionViewCompositionalLayout { [weak self] section, _ in
+            guard let self = self else { return nil }
+            switch self.currentSection {
+            case 2:
+                let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1),
+                                                                    heightDimension: .fractionalHeight(1)))
+                let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .fractionalWidth(1),
+                                                                                 heightDimension: .absolute(84)),
+                                                               subitems: [item])
+                let s = NSCollectionLayoutSection(group: group)
+                s.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 16, bottom: 24, trailing: 16)
+                s.interGroupSpacing = 10
+                return s
+            case 3:
+                let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(1.0 / 3.0),
+                                                                    heightDimension: .fractionalHeight(1)))
+                item.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+                let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .fractionalWidth(1),
+                                                                                 heightDimension: .absolute(168)),
+                                                               subitems: [item, item, item])
+                let s = NSCollectionLayoutSection(group: group)
+                s.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 10, bottom: 24, trailing: 10)
+                return s
+            default:
+                let item = NSCollectionLayoutItem(layoutSize: .init(widthDimension: .fractionalWidth(0.5),
+                                                                    heightDimension: .fractionalHeight(1)))
+                item.contentInsets = NSDirectionalEdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6)
+                let group = NSCollectionLayoutGroup.horizontal(layoutSize: .init(widthDimension: .fractionalWidth(1),
+                                                                                 heightDimension: .absolute(232)),
+                                                               subitems: [item, item])
+                let s = NSCollectionLayoutSection(group: group)
+                s.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 10, bottom: 24, trailing: 10)
+                return s
+            }
+        }
     }
-    
-    @objc private func onSegmentChanged() {
-        ThemeManager.shared.haptic()
-        currentSection = segmented.selectedSegmentIndex
-        page = 1
-        videos = []
-        playlists = []
-        subscriptions = []
-        lastPage = false
-        applySnapshot()
-        loadSection()
+
+    private func updateNavigationItem() {
+        let connected = isConnected
+        let image = UIImage(systemName: connected ? "person.crop.circle.badge.xmark" : "person.crop.circle.badge.plus")
+        let item = UIBarButtonItem(image: image, style: .plain, target: self,
+                                   action: connected ? #selector(onLogoutTap) : #selector(onLoginTap))
+        item.accessibilityLabel = connected ? "Se déconnecter" : "Se connecter"
+        navigationItem.rightBarButtonItem = item
     }
-    
-    @objc private func onRefresh() { loadSection() }
-    
-    private func loadSection() {
-        guard !loading, AccountSession.shared.isLoggedIn else {
-            showNotLoggedIn()
-            return
+
+    // MARK: - Data
+
+    private func applySnapshot() {
+        var snap = NSDiffableDataSourceSnapshot<Int, String>()
+        snap.appendSections([0])
+        switch currentSection {
+        case 0, 1:
+            snap.appendItems(videos.map { $0.videoID }, toSection: 0)
+        case 2:
+            snap.appendItems(playlists.map { "pl:" + $0.id }, toSection: 0)
+        default:
+            snap.appendItems(subscriptions.map { "sub:" + $0.id }, toSection: 0)
+        }
+        dataSource.apply(snap, animatingDifferences: false)
+
+        let empty = snap.numberOfItems == 0
+        if currentSection == 0 && !isConnected {
+            statusLabel.text = empty
+                ? "Vos vidéos enregistrées apparaîtront ici.\nConnectez-vous pour retrouver vos favoris du site."
+                : nil
+            statusLabel.isHidden = !empty
+            loginButton.isHidden = !empty
+        } else if !isConnected {
+            statusLabel.text = "Connectez-vous pour voir cette section."
+            statusLabel.isHidden = false
+            loginButton.isHidden = false
+        } else if empty && !loading {
+            statusLabel.text = "Aucun contenu."
+            statusLabel.isHidden = false
+            loginButton.isHidden = true
+        } else {
+            statusLabel.isHidden = true
+            loginButton.isHidden = true
+        }
+    }
+
+    private func loadSection(reset: Bool) {
+        guard !loading else { return }
+        if reset {
+            page = 1
+            videos = []
+            playlists = []
+            subscriptions = []
+            lastPage = false
         }
         loading = true
-        
+
+        // Local saved videos are always available, even without an account.
+        if currentSection == 0 && !isConnected {
+            loading = false
+            videos = UserBookmarks.shared.getSavedVideos()
+            applySnapshot()
+            refreshControl.endRefreshing()
+            return
+        }
+
+        guard isConnected else {
+            loading = false
+            applySnapshot()
+            refreshControl.endRefreshing()
+            return
+        }
+
         let username = AccountSession.shared.accountUsername
         let section = currentSection
         let pg = page
-        
-        Task { [weak self] in
-            do {
-                var items: [Any] = []
-                switch section {
-                case 0: items = try await ModernAPIService.shared.accountVideos(section: .favorites, username: username, page: pg)
-                case 1: items = try await ModernAPIService.shared.accountVideos(section: .history, username: username, page: pg)
-                case 2: items = try await ModernAPIService.shared.accountPlaylists(username: username, page: pg)
-                case 3: items = try await ModernAPIService.shared.accountSubscriptions(username: username, page: pg)
-                default: break
-                }
-                
-                await MainActor.run { [weak self] in
-                    guard let self = self else { return }
-                    self.loading = false
-                    self.refreshControl.endRefreshing()
+
+        AccountSession.shared.syncWebViewCookiesToHTTP { [weak self] in
+            guard let self = self else { return }
+            Task {
+                do {
+                    var loadedVideos: [Video] = []
+                    var loadedPlaylists: [AccountPlaylist] = []
+                    var loadedSubs: [ProfileResult] = []
                     switch section {
-                    case 0, 1: self.videos = items as? [Video] ?? []
-                    case 2: self.playlists = items as? [AccountPlaylist] ?? []
-                    case 3: self.subscriptions = items as? [ProfileResult] ?? []
-                    default: break
+                    case 0:
+                        loadedVideos = try await ModernAPIService.shared.accountVideos(section: .favorites, username: username, page: pg)
+                    case 1:
+                        loadedVideos = try await ModernAPIService.shared.accountVideos(section: .history, username: username, page: pg)
+                    case 2:
+                        loadedPlaylists = try await ModernAPIService.shared.accountPlaylists(username: username, page: pg)
+                    default:
+                        loadedSubs = try await ModernAPIService.shared.accountSubscriptions(username: username, page: pg)
                     }
-                    self.lastPage = items.count < 20
-                    self.applySnapshot()
-                }
-            } catch {
-                await MainActor.run { [weak self] in
-                    self?.loading = false; self?.refreshControl.endRefreshing()
-                    self?.statusLabel.text = error.localizedDescription; self?.statusLabel.isHidden = false
+                    await MainActor.run {
+                        self.loading = false
+                        self.refreshControl.endRefreshing()
+                        switch section {
+                        case 0, 1:
+                            let known = Set(self.videos.map { $0.videoID })
+                            self.videos.append(contentsOf: loadedVideos.filter { !known.contains($0.videoID) })
+                            self.lastPage = loadedVideos.count < 20
+                        case 2:
+                            let known = Set(self.playlists.map { $0.id })
+                            self.playlists.append(contentsOf: loadedPlaylists.filter { !known.contains($0.id) })
+                            self.lastPage = loadedPlaylists.count < 20
+                        default:
+                            let known = Set(self.subscriptions.map { $0.id })
+                            self.subscriptions.append(contentsOf: loadedSubs.filter { !known.contains($0.id) })
+                            self.lastPage = loadedSubs.count < 20
+                        }
+                        self.applySnapshot()
+                    }
+                } catch {
+                    await MainActor.run {
+                        self.loading = false
+                        self.refreshControl.endRefreshing()
+                        self.statusLabel.text = error.localizedDescription
+                        self.statusLabel.isHidden = false
+                        self.loginButton.isHidden = true
+                    }
                 }
             }
         }
     }
-    
-    private func showNotLoggedIn() {
-        videos = []; playlists = []; subscriptions = []
-        statusLabel.text = "Connectez-vous pour voir cette section"
-        statusLabel.isHidden = false
-        applySnapshot()
+
+    // MARK: - Actions
+
+    @objc private func onSegmentChanged() {
+        ThemeManager.shared.haptic()
+        currentSection = segmented.selectedSegmentIndex
+        collectionView.setCollectionViewLayout(makeLayout(), animated: false)
+        loadSection(reset: true)
     }
-    
-    private func applySnapshot() {
-        var snap = NSDiffableDataSourceSnapshot<Int, String>()
-        snap.appendSections([0])
-        if currentSection <= 1 { snap.appendItems(videos.map { $0.videoID ?? UUID().uuidString }, toSection: 0) }
-        else if currentSection == 3 { snap.appendItems(subscriptions.map { $0.id }, toSection: 0) }
-        dataSource.apply(snap, animatingDifferences: false)
-        
-        if snap.numberOfItems == 0 && !AccountSession.shared.isLoggedIn {
-            statusLabel.text = "Connectez-vous pour voir cette section"
-            statusLabel.isHidden = false
-        } else if snap.numberOfItems == 0 {
-            statusLabel.text = "Aucun contenu"
-            statusLabel.isHidden = false
-        } else { statusLabel.isHidden = true }
-    }
-    
+
     @objc private func onRefresh() {
-        page = 1; videos = []; playlists = []; subscriptions = []; lastPage = false
-        applySnapshot()
-        loadSection()
+        loadSection(reset: true)
+    }
+
+    @objc private func onLoginTap() {
+        ThemeManager.shared.haptic()
+        let login = LoginViewController()
+        login.delegate = self
+        login.modalPresentationStyle = .pageSheet
+        if #available(iOS 15.0, *) {
+            login.sheetPresentationController?.detents = [.large()]
+            login.sheetPresentationController?.prefersGrabberVisible = true
+            login.sheetPresentationController?.preferredCornerRadius = 24
+        }
+        present(login, animated: true)
+    }
+
+    @objc private func onLogoutTap() {
+        ThemeManager.shared.haptic()
+        let alert = UIAlertController(title: "Se déconnecter ?",
+                                      message: "Vos vidéos enregistrées localement seront conservées.",
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Annuler", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Se déconnecter", style: .destructive) { [weak self] _ in
+            AccountSession.shared.logout {
+                self?.updateNavigationItem()
+                self?.loadSection(reset: true)
+            }
+        })
+        present(alert, animated: true)
+    }
+
+    @objc private func onSessionChanged() {
+        updateNavigationItem()
+        loadSection(reset: true)
+    }
+}
+
+extension AccountTabsViewController: LoginViewControllerDelegate {
+    func loginDidSucceed() {
+        dismiss(animated: true) { [weak self] in
+            guard let self = self else { return }
+            self.updateNavigationItem()
+            self.loadSection(reset: true)
+        }
+    }
+
+    func loginDidCancel() {
+        dismiss(animated: true)
     }
 }
 
 extension AccountTabsViewController: UICollectionViewDelegate {
     func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
         ThemeManager.shared.haptic()
-        if currentSection <= 1, let v = videos.first(where: { ($0.videoID ?? "") == dataSource?.itemIdentifier(for: ip) ?? "" }) {
-            let d = VideoDetailViewController(); d.video = v; d.modalPresentationStyle = .pageSheet
-            if #available(iOS 15.0, *) { d.sheetPresentationController?.detents = [.large()]; d.sheetPresentationController?.prefersGrabberVisible = true; d.sheetPresentationController?.preferredCornerRadius = 24 }
-            present(d, animated: true)
-        } else if currentSection == 3, let p = subscriptions.first(where: { $0.id == dataSource?.itemIdentifier(for: ip) ?? "" }) {
-            let d = ProfileDetailViewController(); d.profile = p; d.kind = .channels; d.modalPresentationStyle = .pageSheet
-            if #available(iOS 15.0, *) { d.sheetPresentationController?.detents = [.large()]; d.sheetPresentationController?.prefersGrabberVisible = true; d.sheetPresentationController?.preferredCornerRadius = 24 }
-            present(d, animated: true)
+        guard let id = dataSource.itemIdentifier(for: ip) else { return }
+        switch currentSection {
+        case 0, 1:
+            if let v = videos.first(where: { $0.videoID == id }) {
+                let d = VideoDetailViewController()
+                d.video = v
+                d.modalPresentationStyle = .pageSheet
+                if #available(iOS 15.0, *) {
+                    d.sheetPresentationController?.detents = [.large()]
+                    d.sheetPresentationController?.prefersGrabberVisible = true
+                    d.sheetPresentationController?.preferredCornerRadius = 24
+                }
+                present(d, animated: true)
+            }
+        case 2:
+            if let p = playlists.first(where: { "pl:" + $0.id == id }) {
+                let web = WebViewController()
+                web.url = p.url
+                web.titleText = p.title
+                web.modalPresentationStyle = .pageSheet
+                if #available(iOS 15.0, *) {
+                    web.sheetPresentationController?.detents = [.large()]
+                    web.sheetPresentationController?.prefersGrabberVisible = true
+                }
+                present(web, animated: true)
+            }
+        default:
+            if let p = subscriptions.first(where: { "sub:" + $0.id == id }) {
+                let d = ProfileDetailViewController()
+                d.profile = p
+                d.kind = .channels
+                d.modalPresentationStyle = .pageSheet
+                if #available(iOS 15.0, *) {
+                    d.sheetPresentationController?.detents = [.large()]
+                    d.sheetPresentationController?.prefersGrabberVisible = true
+                    d.sheetPresentationController?.preferredCornerRadius = 24
+                }
+                present(d, animated: true)
+            }
+        }
+    }
+
+    func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === collectionView else { return }
+        guard !loading, !lastPage, isConnected else { return }
+        guard scrollView.contentSize.height > scrollView.bounds.height else { return }
+        let threshold = scrollView.contentSize.height - scrollView.bounds.height - 300
+        if scrollView.contentOffset.y > threshold {
+            page += 1
+            loadSection(reset: false)
+        }
+    }
+}
+
+// MARK: - Playlist cell
+
+final class PlaylistCell: UICollectionViewCell {
+    static let reuseID = "PlaylistCell"
+
+    private let thumbView = UIImageView()
+    private let titleLabel = UILabel()
+    private let countLabel = UILabel()
+    private let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.backgroundColor = .secondarySystemGroupedBackground
+        contentView.layer.cornerRadius = 12
+        contentView.layer.cornerCurve = .continuous
+        contentView.clipsToBounds = true
+
+        thumbView.translatesAutoresizingMaskIntoConstraints = false
+        thumbView.contentMode = .scaleAspectFill
+        thumbView.clipsToBounds = true
+        thumbView.backgroundColor = .tertiarySystemGroupedBackground
+        thumbView.layer.cornerRadius = 8
+
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = .preferredFont(forTextStyle: .headline)
+        titleLabel.adjustsFontForContentSizeCategory = true
+        titleLabel.textColor = .label
+        titleLabel.numberOfLines = 2
+
+        countLabel.translatesAutoresizingMaskIntoConstraints = false
+        countLabel.font = .preferredFont(forTextStyle: .caption1)
+        countLabel.adjustsFontForContentSizeCategory = true
+        countLabel.textColor = .secondaryLabel
+
+        chevron.translatesAutoresizingMaskIntoConstraints = false
+        chevron.tintColor = .tertiaryLabel
+        chevron.contentMode = .scaleAspectFit
+
+        contentView.addSubview(thumbView)
+        contentView.addSubview(titleLabel)
+        contentView.addSubview(countLabel)
+        contentView.addSubview(chevron)
+
+        NSLayoutConstraint.activate([
+            thumbView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
+            thumbView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            thumbView.widthAnchor.constraint(equalToConstant: 64),
+            thumbView.heightAnchor.constraint(equalToConstant: 64),
+
+            titleLabel.leadingAnchor.constraint(equalTo: thumbView.trailingAnchor, constant: 12),
+            titleLabel.trailingAnchor.constraint(equalTo: chevron.leadingAnchor, constant: -8),
+            titleLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 12),
+
+            countLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            countLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
+
+            chevron.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+            chevron.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            chevron.widthAnchor.constraint(equalToConstant: 12),
+            chevron.heightAnchor.constraint(equalToConstant: 20)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        thumbView.image = nil
+        titleLabel.text = nil
+        countLabel.text = nil
+    }
+
+    func configure(with playlist: AccountPlaylist) {
+        titleLabel.text = playlist.title
+        countLabel.text = "\(playlist.videoCount) vidéo\(playlist.videoCount > 1 ? "s" : "")"
+        if let url = URL(string: playlist.thumbURL ?? "") {
+            thumbView.setImage(with: url)
         }
     }
 }

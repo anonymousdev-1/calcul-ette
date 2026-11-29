@@ -26,6 +26,7 @@ final class TabBarController: UITabBarController {
         // 2. Search - Native search with autocomplete
         let search = SearchViewController()
         search.embedded = true
+        search.screenTitle = "Recherche"
         search.autoSearchStarOnAppear = true
         search.tabBarItem = UITabBarItem(title: "Recherche", image: UIImage(systemName: "magnifyingglass"), selectedImage: UIImage(systemName: "magnifyingglass"))
         let searchNav = UINavigationController(rootViewController: search)
@@ -34,6 +35,7 @@ final class TabBarController: UITabBarController {
         // 3. Favorites - Native account section
         let favorites = AccountTabsViewController()
         favorites.presetSectionIndex = 0
+        favorites.screenTitle = "Favoris"
         favorites.tabBarItem = UITabBarItem(title: "Favoris", image: UIImage(systemName: "heart.fill"), selectedImage: UIImage(systemName: "heart.fill"))
         let favNav = UINavigationController(rootViewController: favorites)
         favNav.navigationBar.prefersLargeTitles = false
@@ -41,6 +43,7 @@ final class TabBarController: UITabBarController {
         // 4. Stars - Search preset to stars
         let stars = SearchViewController()
         stars.embedded = true
+        stars.screenTitle = "Stars"
         stars.presetKindIndex = 1
         stars.tabBarItem = UITabBarItem(title: "Stars", image: UIImage(systemName: "star.fill"), selectedImage: UIImage(systemName: "star.fill"))
         let starsNav = UINavigationController(rootViewController: stars)
@@ -48,6 +51,7 @@ final class TabBarController: UITabBarController {
         
         // 5. Account - Full account management
         let account = AccountTabsViewController()
+        account.screenTitle = "Compte"
         account.tabBarItem = UITabBarItem(title: "Compte", image: UIImage(systemName: "person.fill"), selectedImage: UIImage(systemName: "person.fill"))
         let accountNav = UINavigationController(rootViewController: account)
         accountNav.navigationBar.prefersLargeTitles = false
@@ -85,9 +89,11 @@ final class TabBarController: UITabBarController {
                 AccountSession.shared.isLoggedIn = false
             }
             if AccountSession.shared.isLoggedIn {
-                DispatchQueue.main.async {
-                    AccountSession.shared.copyCookiesToWebView()
-                    AccountSession.shared.persistSessionCookies(completion: nil)
+                AccountSession.shared.syncWebViewCookiesToHTTP {
+                    AccountSession.shared.refreshUsername {
+                        AccountSession.shared.copyCookiesToWebView()
+                        AccountSession.shared.persistSessionCookies(completion: nil)
+                    }
                 }
             }
         }

@@ -1,62 +1,24 @@
-name: "unusable_app - unsigned IPA"
+name: unusable_app - unsigned IPA
 
 on:
   push:
     branches: [main]
-  workflow_dispatch:
+  workflow_dispatch: {}
+
+permissions: {}
 
 jobs:
-  build:
-    name: Build unsigned IPA
-    runs-on: macos-26
-    timeout-minutes: 60
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      - name: Install CocoaPods
-        run: |
-          gem install cocoapods
-          pod install --repo-update
-
-      - name: Show Xcode version
-        run: xcodebuild -version
-
-      - name: Build unsigned IPA
-        run: |
-          xcodebuild -project unusable_app.xcodeproj \
-            -scheme unusable_app \
-            -configuration Release \
-            -destination generic/platform=iOS \
-            -archivePath build/unusable_app.xcarchive \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            clean archive
-
-      - name: Export IPA
-        run: |
-          xcodebuild -exportArchive \
-            -archivePath build/unusable_app.xcarchive \
-            -exportPath build/export \
-            -exportOptionsPlist ExportOptions.plist
-
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: unusable_app-unsigned-ipa
-          path: build/export/unusable_app.ipa
-          retention-days: 30
-
-      - name: Create Release
-        if: github.event_name == 'push'
-        uses: softprops/action-gh-release@v1
-        with:
-          tag_name: ipa-${{ github.run_id }}-${{ github.sha }}
-          name: "unusable_app IPA ${{ github.sha }}"
-          files: build/export/unusable_app.ipa
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  ipa:
+    uses: Jeho974/ipa-build-template/.github/workflows/build-unsigned-ipa.yml@main
+    permissions:
+      contents: write
+    with:
+      kind: xcode
+      project_dir: .
+      project: unusable_app.xcodeproj
+      scheme: unusable_app
+      app_name: unusable_app
+      configuration: Release
+      runner: macos-26
+      bundle_id: com.anonymous.unusable_app
+      source_name: unusable_app

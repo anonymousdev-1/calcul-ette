@@ -8,12 +8,12 @@
 import Foundation
 
 struct Video: Codable, Identifiable {
-    let id: String
     let video_id: String
     let title: String?
     let duration: String?
     let views: Int?
-    let rating: Rating?
+    let rating: Double?
+    let ratings: Int?
     let publish_date: String?
     let thumb: String?
     let default_thumb: String?
@@ -23,22 +23,17 @@ struct Video: Codable, Identifiable {
     let categories: [Category]?
     let url: String?
     let segment: String?
-    
+
+    var id: String { video_id }
     var videoID: String { video_id }
 }
 
 struct VideosResponseModel: Codable {
     let videos: [Video]
-    let totalCount: Int?
 }
 
 struct VideoResult: Codable {
     let video: Video
-}
-
-struct Rating: Codable {
-    let rating: Double
-    let votes: Int?
 }
 
 struct Thumb: Codable {
@@ -60,7 +55,7 @@ struct Category: Codable {
     let category: String
 }
 
-struct ProfileResult: Identifiable {
+struct ProfileResult: Identifiable, Codable {
     let id: String
     let name: String
     let kind: ProfileKind
@@ -70,11 +65,11 @@ struct ProfileResult: Identifiable {
     let path: String
 }
 
-enum ProfileKind: String, CaseIterable {
+enum ProfileKind: String, Codable, CaseIterable {
     case pornstars = "Stars"
     case models = "Modèles"
     case channels = "Chaînes"
-    
+
     var label: String { rawValue }
     var systemImage: String {
         switch self {
@@ -98,7 +93,7 @@ enum AccountSection {
     case history
     case playlists
     case subscriptions
-    
+
     func path(username: String, page: Int) -> String {
         switch self {
         case .favorites: return "users/\(username)/videos/favorites?page=\(page)"
@@ -113,7 +108,7 @@ struct SearchFilters {
     var category: String?
     var categoryLabel: String?
     var sort: VideoSort = .relevant
-    var minimumRating: Int = 80
+    var minimumRating: Int = 0
     var minimumDurationMinutes: Int = 0
     var onlyHD: Bool = false
 }
@@ -124,7 +119,7 @@ enum VideoSort: String, CaseIterable {
     case rating = "Note"
     case newest = "Plus récent"
     case longest = "Plus long"
-    
+
     var label: String { rawValue }
 }
 
@@ -146,6 +141,27 @@ struct SearchSuggestions: Codable {
     var popularSearches: [String] = []
     var isDdBannedWord: String? = nil
     var experimentId: String? = nil
+
+    private enum CodingKeys: String, CodingKey {
+        case queries, albums, pornstars, models, channels, gifs
+        case categorySuggestion, popularSearches, isDdBannedWord, experimentId
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        queries = (try? c.decodeIfPresent([String].self, forKey: .queries)) ?? []
+        albums = (try? c.decodeIfPresent([String].self, forKey: .albums)) ?? []
+        pornstars = (try? c.decodeIfPresent([SearchSuggestionProfile].self, forKey: .pornstars)) ?? []
+        models = (try? c.decodeIfPresent([SearchSuggestionProfile].self, forKey: .models)) ?? []
+        channels = (try? c.decodeIfPresent([SearchSuggestionChannel].self, forKey: .channels)) ?? []
+        gifs = (try? c.decodeIfPresent([String].self, forKey: .gifs)) ?? []
+        categorySuggestion = (try? c.decodeIfPresent([String].self, forKey: .categorySuggestion)) ?? []
+        popularSearches = (try? c.decodeIfPresent([String].self, forKey: .popularSearches)) ?? []
+        isDdBannedWord = try? c.decodeIfPresent(String.self, forKey: .isDdBannedWord)
+        experimentId = try? c.decodeIfPresent(String.self, forKey: .experimentId)
+    }
 }
 
 struct SearchSuggestionProfile: Codable {
