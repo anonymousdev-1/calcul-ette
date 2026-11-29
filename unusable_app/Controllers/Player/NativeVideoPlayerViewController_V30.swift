@@ -7,6 +7,7 @@
 //
 
 import AVFoundation
+import AVKit
 import UIKit
 
 final class NativeVideoPlayerViewController: AVPlayerViewController {
