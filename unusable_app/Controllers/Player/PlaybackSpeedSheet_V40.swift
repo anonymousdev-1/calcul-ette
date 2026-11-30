@@ -347,6 +347,7 @@ final class SpeedBoostPillView: UIView {
 
     func show(rate: Float, locked: Bool, hintSwipe: Bool) {
         isLocked = locked
+        icon.image = UIImage(systemName: "forward.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold))
         lockIcon.isHidden = !locked
         if locked {
             label.text = "\(PlaybackSpeedSheetViewController.badge(rate)) verrouillé · toucher pour annuler"
@@ -356,6 +357,20 @@ final class SpeedBoostPillView: UIView {
             label.text = PlaybackSpeedSheetViewController.badge(rate)
         }
         icon.isHidden = locked
+        UIView.animate(withDuration: 0.18) { self.alpha = 1 }
+    }
+
+    /// V41 : texte libre (ex. « 2× bloqué · glisse ↓ pour revenir à 1× »).
+    func showText(_ text: String, symbol: String?, locked: Bool) {
+        isLocked = locked
+        label.text = text
+        lockIcon.isHidden = !locked
+        if let symbol = symbol {
+            icon.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .bold))
+            icon.isHidden = false
+        } else {
+            icon.isHidden = true
+        }
         UIView.animate(withDuration: 0.18) { self.alpha = 1 }
     }
 

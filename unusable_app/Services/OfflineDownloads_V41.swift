@@ -1,0 +1,799 @@
+//
+//  OfflineDownloads_V41.swift
+//  unusable_app
+//
+//  V41 (bêta) : Vidéos hors ligne façon Netflix / YouTube.
+//    - `OfflineDownloadManager` : téléchargement complet d'une vidéo sur l'appareil
+//        • HLS  → `AVAssetDownloadURLSession` (session d'arrière-plan, .movpkg lisible sans réseau)
+//        • MP4  → `URLSession` d'arrière-plan (fichier .mp4)
+//      Pause / reprise / annulation, progression en %, taille, miniature locale,
+//      restauration des tâches au relancement, exclusion de la sauvegarde iCloud.
+//    - `PlaybackPositionStore` : « Reprendre la lecture » + barres de progression
+//      sur les miniatures (YouTube) + rangée « Continuer à regarder » (Netflix).
+//    - Préférences V41 (qualité des téléchargements = 720p par défaut, etc.)
+//
+
+import Foundation
+import AVFoundation
+import UIKit
+
+extension Notification.Name {
+    /// `object` = identifiant de la vidéo concernée (String) ou nil pour un changement global.
+    static let didUpdateOfflineDownloads = Notification.Name("didUpdateOfflineDownloads_V41")
+    static let didUpdatePlaybackPositions = Notification.Name("didUpdatePlaybackPositions_V41")
+}
+
+// MARK: - Préférences V41
+
+extension AppSettings {
+    private enum V41Keys {
+        static let offlineQuality = "v41.offlineQuality"
+        static let warnCellularDownloads = "v41.warnCellularDownloads"
+        static let vpnCheckOnLaunch = "v41.vpnCheckOnLaunch"
+        static let vpnAlertOnDrop = "v41.vpnAlertOnDrop"
+        static let autoResumePlayback = "v41.autoResumePlayback"
+        static let offlineBanner = "v41.offlineBanner"
+    }
+
+    private func v41Bool(_ key: String, default def: Bool) -> Bool {
+        if UserDefaults.standard.object(forKey: key) == nil { return def }
+        return UserDefaults.standard.bool(forKey: key)
+    }
+
+    private func v41Notify() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .didUpdateAppSettings, object: nil)
+        }
+    }
+
+    static let offlineQualityOptions: [Int] = [1080, 720, 480, 240]
+
+    /// Qualité des téléchargements hors ligne (hauteur). 720p par défaut.
+    var offlineQuality: Int {
+        get {
+            let v = UserDefaults.standard.integer(forKey: V41Keys.offlineQuality)
+            return v > 0 ? v : 720
+        }
+        set { UserDefaults.standard.set(newValue, forKey: V41Keys.offlineQuality); v41Notify() }
+    }
+
+    /// Demander une confirmation avant de télécharger en données mobiles.
+    var warnCellularDownloads: Bool {
+        get { v41Bool(V41Keys.warnCellularDownloads, default: true) }
+        set { UserDefaults.standard.set(newValue, forKey: V41Keys.warnCellularDownloads); v41Notify() }
+    }
+
+    /// Vérifier qu'un VPN externe est actif à l'ouverture (alerte après déverrouillage).
+    var vpnCheckOnLaunch: Bool {
+        get { v41Bool(V41Keys.vpnCheckOnLaunch, default: true) }
+        set { UserDefaults.standard.set(newValue, forKey: V41Keys.vpnCheckOnLaunch); v41Notify() }
+    }
+
+    /// Prévenir si le VPN externe se coupe pendant l'utilisation.
+    var vpnAlertOnDrop: Bool {
+        get { v41Bool(V41Keys.vpnAlertOnDrop, default: true) }
+        set { UserDefaults.standard.set(newValue, forKey: V41Keys.vpnAlertOnDrop); v41Notify() }
+    }
+
+    /// Reprendre automatiquement là où la vidéo a été arrêtée.
+    var autoResumePlayback: Bool {
+        get { v41Bool(V41Keys.autoResumePlayback, default: true) }
+        set { UserDefaults.standard.set(newValue, forKey: V41Keys.autoResumePlayback); v41Notify() }
+    }
+
+    /// Bandeau « Vous êtes hors ligne » quand la connexion est perdue.
+    var offlineBanner: Bool {
+        get { v41Bool(V41Keys.offlineBanner, default: true) }
+        set { UserDefaults.standard.set(newValue, forKey: V41Keys.offlineBanner); v41Notify() }
+    }
+}
+
+// MARK: - Formatage
+
+enum OfflineFormat {
+    static func bytes(_ b: Int64) -> String {
+        let mb = Double(b) / (1024.0 * 1024.0)
+        if mb >= 1024 { return String(format: "%.2f Go", mb / 1024.0).replacingOccurrences(of: ".", with: ",") }
+        if mb >= 10 { return String(format: "%.0f Mo", mb) }
+        return String(format: "%.1f Mo", max(0, mb)).replacingOccurrences(of: ".", with: ",")
+    }
+
+    static func time(_ seconds: Double) -> String {
+        guard seconds.isFinite, seconds >= 0 else { return "0:00" }
+        let s = Int(seconds.rounded(.down))
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    }
+
+    static func percent(_ p: Double) -> String {
+        "\(Int((max(0, min(1, p)) * 100).rounded(.down))) %"
+    }
+}
+
+// MARK: - Reprendre la lecture
+
+final class PlaybackPositionStore {
+    static let shared = PlaybackPositionStore()
+
+    struct Entry: Codable {
+        var position: Double
+        var duration: Double
+        var updatedAt: Date
+        var fraction: Double { duration > 0 ? max(0, min(1, position / duration)) : 0 }
+        var isFinished: Bool { fraction >= 0.95 || (duration - position) < 15 }
+    }
+
+    private let key = "v41.playbackPositions"
+    private let maxEntries = 500
+    private var cache: [String: Entry] = [:]
+
+    private init() {
+        if let data = UserDefaults.standard.data(forKey: key),
+           let decoded = try? JSONDecoder().decode([String: Entry].self, from: data) {
+            cache = decoded
+        }
+    }
+
+    func save(videoID: String, position: Double, duration: Double) {
+        guard !videoID.isEmpty, position.isFinite, duration.isFinite, duration > 1, position >= 0 else { return }
+        if position < 5 && cache[videoID] == nil { return }
+        cache[videoID] = Entry(position: position, duration: duration, updatedAt: Date())
+        if cache.count > maxEntries {
+            let sorted = cache.sorted { $0.value.updatedAt > $1.value.updatedAt }
+            cache = Dictionary(uniqueKeysWithValues: sorted.prefix(maxEntries).map { ($0.key, $0.value) })
+        }
+        persist()
+    }
+
+    func entry(for videoID: String) -> Entry? { cache[videoID] }
+
+    /// Fraction 0…1 pour la barre de progression des miniatures (nil = jamais regardée).
+    func fraction(for videoID: String) -> Double? {
+        guard let e = cache[videoID], e.position >= 5 else { return nil }
+        return e.isFinished ? 1.0 : e.fraction
+    }
+
+    /// Position de reprise (nil si < 10 s ou vidéo terminée).
+    func resumePosition(for videoID: String) -> Double? {
+        guard let e = cache[videoID], e.position >= 10, !e.isFinished else { return nil }
+        return e.position
+    }
+
+    /// Vidéos commencées mais pas terminées, de la plus récente à la plus ancienne.
+    func inProgressIDs() -> [String] {
+        cache.filter { $0.value.position >= 10 && !$0.value.isFinished }
+            .sorted { $0.value.updatedAt > $1.value.updatedAt }
+            .map { $0.key }
+    }
+
+    func clear(videoID: String) {
+        cache.removeValue(forKey: videoID)
+        persist()
+        notify()
+    }
+
+    func clearAll() {
+        cache.removeAll()
+        persist()
+        notify()
+    }
+
+    func notify() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: .didUpdatePlaybackPositions, object: nil)
+        }
+    }
+
+    private func persist() {
+        if let data = try? JSONEncoder().encode(cache) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+}
+
+// MARK: - Modèle d'une vidéo hors ligne
+
+struct OfflineVideo: Codable, Identifiable {
+    enum State: String, Codable {
+        case preparing, downloading, paused, completed, failed
+    }
+
+    let id: String
+    var video: Video
+    var state: State
+    var progress: Double
+    var quality: Int
+    var kind: String            // "hls" | "mp4"
+    var relativePath: String?   // relatif à NSHomeDirectory()
+    var bytes: Int64
+    var addedAt: Date
+    var completedAt: Date?
+    var errorMessage: String?
+
+    var localURL: URL? {
+        guard let rel = relativePath, !rel.isEmpty else { return nil }
+        return URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent(rel)
+    }
+
+    var isActive: Bool { state == .preparing || state == .downloading }
+
+    var qualityLabel: String { quality > 0 ? "\(quality)p" : "Auto" }
+}
+
+// MARK: - Gestionnaire de téléchargements
+
+final class OfflineDownloadManager: NSObject {
+    static let shared = OfflineDownloadManager()
+
+    private static let hlsSessionID = "com.anonymous.unusable_app.v41.offline.hls"
+    private static let fileSessionID = "com.anonymous.unusable_app.v41.offline.mp4"
+
+    /// Accès sur le thread principal uniquement.
+    private(set) var entries: [OfflineVideo] = []
+
+    private var assetSession: AVAssetDownloadURLSession!
+    private var fileSession: URLSession!
+    private var tasks: [String: URLSessionTask] = [:]
+    private var cancelledIDs = Set<String>()
+    private var lastProgressNotify: [String: Double] = [:]
+    private var pendingHLSLocations: [String: URL] = [:]
+    private var started = false
+
+    /// Fourni par l'AppDelegate quand iOS relance l'app pour terminer un téléchargement.
+    var backgroundCompletionHandlers: [String: () -> Void] = [:]
+
+    let baseDirectory: URL = {
+        let fm = FileManager.default
+        let support = (try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        var dir = support.appendingPathComponent("Offline_V41", isDirectory: true)
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? fm.createDirectory(at: dir.appendingPathComponent("thumbs", isDirectory: true), withIntermediateDirectories: true)
+        try? fm.createDirectory(at: dir.appendingPathComponent("videos", isDirectory: true), withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? dir.setResourceValues(values)
+        return dir
+    }()
+
+    private var storeURL: URL { baseDirectory.appendingPathComponent("downloads.json") }
+
+    private override init() {
+        super.init()
+        load()
+    }
+
+    /// À appeler au lancement (crée les sessions et récupère les tâches en cours).
+    func start() {
+        guard !started else { return }
+        started = true
+
+        let hlsConfig = URLSessionConfiguration.background(withIdentifier: Self.hlsSessionID)
+        hlsConfig.isDiscretionary = false
+        hlsConfig.sessionSendsLaunchEvents = true
+        assetSession = AVAssetDownloadURLSession(configuration: hlsConfig,
+                                                 assetDownloadDelegate: self,
+                                                 delegateQueue: .main)
+
+        let fileConfig = URLSessionConfiguration.background(withIdentifier: Self.fileSessionID)
+        fileConfig.isDiscretionary = false
+        fileConfig.sessionSendsLaunchEvents = true
+        fileSession = URLSession(configuration: fileConfig, delegate: self, delegateQueue: .main)
+
+        restoreTasks()
+    }
+
+    // MARK: Lecture de l'état
+
+    func entry(for id: String) -> OfflineVideo? {
+        entries.first { $0.id == id }
+    }
+
+    func isDownloaded(_ id: String) -> Bool {
+        guard let e = entry(for: id), e.state == .completed, let url = e.localURL else { return false }
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    func localPlaybackURL(for id: String) -> URL? {
+        guard isDownloaded(id) else { return nil }
+        return entry(for: id)?.localURL
+    }
+
+    var completedEntries: [OfflineVideo] { entries.filter { $0.state == .completed } }
+    var activeCount: Int { entries.filter { $0.isActive }.count }
+    var totalBytes: Int64 { entries.reduce(0) { $0 + $1.bytes } }
+
+    /// Résumé court pour l'onglet Compte / les Paramètres.
+    var summaryText: String {
+        let done = completedEntries.count
+        var parts: [String] = []
+        parts.append(done == 0 ? "Aucune vidéo" : "\(done) vidéo\(done > 1 ? "s" : "")")
+        if totalBytes > 0 { parts.append(OfflineFormat.bytes(totalBytes)) }
+        let active = entries.filter { $0.isActive }
+        if !active.isEmpty {
+            let avg = active.reduce(0.0) { $0 + $1.progress } / Double(active.count)
+            parts.append("\(active.count) en cours (\(OfflineFormat.percent(avg)))")
+        }
+        let paused = entries.filter { $0.state == .paused }.count
+        if paused > 0 { parts.append("\(paused) en pause") }
+        return parts.joined(separator: " · ")
+    }
+
+    func thumbnailURL(for id: String) -> URL {
+        baseDirectory.appendingPathComponent("thumbs/\(Self.safe(id)).jpg")
+    }
+
+    func localThumbnail(for id: String) -> UIImage? {
+        UIImage(contentsOfFile: thumbnailURL(for: id).path)
+    }
+
+    // MARK: Actions
+
+    enum StartResult {
+        case started
+        case alreadyDownloaded
+        case alreadyRunning
+    }
+
+    /// Lance le téléchargement d'une vidéo. `streamURLs` permet de fournir directement des flux
+    /// (ex. Shorties) ; sinon la page vidéo est résolue sans compter de vue ni d'historique.
+    @discardableResult
+    func download(video: Video, quality: Int? = nil, streamURLs: [URL]? = nil) -> StartResult {
+        start()
+        let id = video.videoID
+        guard !id.isEmpty else { return .alreadyRunning }
+        if let existing = entry(for: id) {
+            if existing.state == .completed, isDownloaded(id) { return .alreadyDownloaded }
+            if existing.isActive { return .alreadyRunning }
+            if existing.state == .paused, let t = tasks[id] {
+                t.resume()
+                update(id) { $0.state = .downloading; $0.errorMessage = nil }
+                return .started
+            }
+            removeFiles(for: existing)
+            entries.removeAll { $0.id == id }
+        }
+
+        let target = quality ?? AppSettings.shared.offlineQuality
+        let entry = OfflineVideo(id: id, video: video, state: .preparing, progress: 0, quality: target,
+                                 kind: "hls", relativePath: nil, bytes: 0, addedAt: Date(),
+                                 completedAt: nil, errorMessage: nil)
+        entries.insert(entry, at: 0)
+        cancelledIDs.remove(id)
+        persist()
+        notify(id)
+
+        saveThumbnail(for: video)
+
+        Task { [weak self] in
+            guard let self = self else { return }
+            let choice = await self.pickSource(for: video, target: target, provided: streamURLs)
+            await MainActor.run {
+                guard let current = self.entry(for: id), current.state == .preparing,
+                      !self.cancelledIDs.contains(id) else { return }
+                guard let choice = choice else {
+                    self.fail(id, message: "Aucun flux téléchargeable trouvé.")
+                    return
+                }
+                self.update(id) {
+                    $0.kind = choice.kind
+                    if choice.height > 0 { $0.quality = choice.height }
+                }
+                self.beginTransfer(id: id, title: video.title ?? "Vidéo", url: choice.url,
+                                   kind: choice.kind, referer: choice.referer)
+            }
+        }
+        return .started
+    }
+
+    func pause(_ id: String) {
+        guard let t = tasks[id], entry(for: id)?.isActive == true else { return }
+        t.suspend()
+        update(id) { $0.state = .paused }
+    }
+
+    func resume(_ id: String) {
+        guard let e = entry(for: id) else { return }
+        if let t = tasks[id], e.state == .paused {
+            t.resume()
+            update(id) { $0.state = .downloading; $0.errorMessage = nil }
+        } else if e.state == .failed || e.state == .paused {
+            download(video: e.video, quality: e.quality)
+        }
+    }
+
+    func retry(_ id: String) {
+        guard let e = entry(for: id) else { return }
+        cancelTask(id)
+        removeFiles(for: e)
+        entries.removeAll { $0.id == id }
+        persist()
+        download(video: e.video, quality: e.quality)
+    }
+
+    func delete(_ id: String) {
+        cancelTask(id)
+        if let e = entry(for: id) { removeFiles(for: e) }
+        try? FileManager.default.removeItem(at: thumbnailURL(for: id))
+        entries.removeAll { $0.id == id }
+        persist()
+        notify(id)
+    }
+
+    func deleteAll() {
+        for e in entries { delete(e.id) }
+        // Nettoyage des éventuels restes
+        let videos = baseDirectory.appendingPathComponent("videos", isDirectory: true)
+        if let items = try? FileManager.default.contentsOfDirectory(at: videos, includingPropertiesForKeys: nil) {
+            items.forEach { try? FileManager.default.removeItem(at: $0) }
+        }
+        notify(nil)
+    }
+
+    func pauseAll() { entries.filter { $0.isActive }.forEach { pause($0.id) } }
+    func resumeAll() { entries.filter { $0.state == .paused || $0.state == .failed }.forEach { resume($0.id) } }
+
+    // MARK: Choix du flux
+
+    private struct SourceChoice {
+        let url: URL
+        let kind: String
+        let height: Int
+        let referer: String
+    }
+
+    private func pickSource(for video: Video, target: Int, provided: [URL]?) async -> SourceChoice? {
+        var options: [(url: URL, kind: String, height: Int, referer: String)] = []
+        if let provided = provided, !provided.isEmpty {
+            for u in provided {
+                let isHLS = u.path.lowercased().contains(".m3u8")
+                options.append((u, isHLS ? "hls" : "mp4", StreamQualityHint.height(from: u), "https://fr.pornhub.com/"))
+            }
+        } else {
+            let res = await ModernAPIService.shared.resolveStream(id: video.videoID, recordView: false)
+            for c in res.candidates {
+                var h = StreamQualityHint.height(fromDetail: c.detail)
+                if h == 0 { h = StreamQualityHint.height(from: c.url) }
+                options.append((c.url, c.source == "mp4" ? "mp4" : "hls", h, c.referer))
+            }
+        }
+        guard !options.isEmpty else { return nil }
+
+        // Meilleure hauteur ≤ cible, sinon la plus petite au-dessus ; MP4 prioritaire à hauteur égale.
+        func rank(_ h: Int) -> (Int, Int) {
+            if h > 0 && h <= target { return (0, -h) }
+            if h > 0 { return (1, h) }
+            return (2, 0)
+        }
+        let sorted = options.sorted { a, b in
+            let ra = rank(a.height), rb = rank(b.height)
+            if ra.0 != rb.0 { return ra.0 < rb.0 }
+            if ra.1 != rb.1 { return ra.1 < rb.1 }
+            return a.kind == "mp4" && b.kind != "mp4"
+        }
+        let best = sorted[0]
+        return SourceChoice(url: best.url, kind: best.kind, height: best.height, referer: best.referer)
+    }
+
+    private func assetOptions(referer: String) -> [String: Any] {
+        let ua = NativeMediaResourceLoader.defaultUserAgent
+        var options: [String: Any] = [
+            "AVURLAssetHTTPHeaderFieldsKey": ["Referer": referer, "User-Agent": ua]
+        ]
+        if #available(iOS 16.0, *) {
+            options[AVURLAssetHTTPUserAgentKey] = ua
+        }
+        return options
+    }
+
+    private func beginTransfer(id: String, title: String, url: URL, kind: String, referer: String) {
+        if kind == "mp4" {
+            var req = URLRequest(url: url)
+            req.setValue(NativeMediaResourceLoader.defaultUserAgent, forHTTPHeaderField: "User-Agent")
+            req.setValue(referer, forHTTPHeaderField: "Referer")
+            let task = fileSession.downloadTask(with: req)
+            task.taskDescription = id
+            tasks[id] = task
+            update(id) { $0.state = .downloading }
+            task.resume()
+            return
+        }
+
+        let asset = AVURLAsset(url: url, options: assetOptions(referer: referer))
+        let artwork = try? Data(contentsOf: thumbnailURL(for: id))
+        guard let task = assetSession.makeAssetDownloadTask(
+            asset: asset,
+            assetTitle: String(title.prefix(80)),
+            assetArtworkData: artwork,
+            options: [AVAssetDownloadTaskMinimumRequiredMediaBitrateKey: 0]
+        ) else {
+            fail(id, message: "Téléchargement HLS impossible sur cet appareil.")
+            return
+        }
+        task.taskDescription = id
+        tasks[id] = task
+        update(id) { $0.state = .downloading }
+        task.resume()
+    }
+
+    // MARK: Interne
+
+    private func restoreTasks() {
+        let group = DispatchGroup()
+        var found: [String: URLSessionTask] = [:]
+        group.enter()
+        assetSession.getAllTasks { list in
+            DispatchQueue.main.async {
+                for t in list { if let id = t.taskDescription { found[id] = t } }
+                group.leave()
+            }
+        }
+        group.enter()
+        fileSession.getAllTasks { list in
+            DispatchQueue.main.async {
+                for t in list { if let id = t.taskDescription { found[id] = t } }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            for (id, t) in found {
+                if self.entry(for: id) == nil { t.cancel(); continue }
+                self.tasks[id] = t
+            }
+            var changed = false
+            for i in self.entries.indices {
+                let e = self.entries[i]
+                if e.state == .completed, let url = e.localURL, !FileManager.default.fileExists(atPath: url.path) {
+                    self.entries[i].state = .failed
+                    self.entries[i].errorMessage = "Fichier introuvable — touchez pour retélécharger."
+                    changed = true
+                } else if (e.isActive || e.state == .paused), self.tasks[e.id] == nil {
+                    self.entries[i].state = .failed
+                    self.entries[i].errorMessage = "Téléchargement interrompu — touchez pour reprendre."
+                    changed = true
+                }
+            }
+            if changed { self.persist() }
+            self.notify(nil)
+        }
+    }
+
+    private func cancelTask(_ id: String) {
+        cancelledIDs.insert(id)
+        tasks[id]?.cancel()
+        tasks.removeValue(forKey: id)
+    }
+
+    private func update(_ id: String, _ mutate: (inout OfflineVideo) -> Void) {
+        guard let idx = entries.firstIndex(where: { $0.id == id }) else { return }
+        mutate(&entries[idx])
+        persist()
+        notify(id)
+    }
+
+    private func fail(_ id: String, message: String) {
+        tasks.removeValue(forKey: id)
+        update(id) {
+            $0.state = .failed
+            $0.errorMessage = message
+        }
+    }
+
+    private func complete(_ id: String, location: URL) {
+        tasks.removeValue(forKey: id)
+        let rel = Self.relativeToHome(location)
+        let size = Self.allocatedSize(of: location)
+        update(id) {
+            $0.state = .completed
+            $0.progress = 1
+            $0.relativePath = rel
+            $0.bytes = size
+            $0.completedAt = Date()
+            $0.errorMessage = nil
+        }
+        if let e = entry(for: id) {
+            DispatchQueue.main.async {
+                TopBannerCenter.shared.show(
+                    id: "offline-done-\(id)",
+                    style: .success,
+                    title: "Disponible hors ligne",
+                    message: e.video.title ?? "Vidéo téléchargée",
+                    actions: [],
+                    autoHide: 3.5
+                )
+            }
+        }
+    }
+
+    private func removeFiles(for e: OfflineVideo) {
+        if let url = e.localURL { try? FileManager.default.removeItem(at: url) }
+        if let pending = pendingHLSLocations[e.id] { try? FileManager.default.removeItem(at: pending) }
+        pendingHLSLocations.removeValue(forKey: e.id)
+    }
+
+    private func saveThumbnail(for video: Video) {
+        let dest = thumbnailURL(for: video.videoID)
+        guard !FileManager.default.fileExists(atPath: dest.path),
+              let url = VideoCell.rankedThumbnailURLs(for: video).first else { return }
+        var req = URLRequest(url: url)
+        req.setValue(NativeMediaResourceLoader.defaultUserAgent, forHTTPHeaderField: "User-Agent")
+        URLSession.shared.dataTask(with: req) { data, _, _ in
+            guard let data = data, UIImage(data: data) != nil else { return }
+            try? data.write(to: dest, options: .atomic)
+            DispatchQueue.main.async { [weak self] in self?.notify(video.videoID) }
+        }.resume()
+    }
+
+    private func notify(_ id: String?) {
+        NotificationCenter.default.post(name: .didUpdateOfflineDownloads, object: id)
+    }
+
+    private func load() {
+        guard let data = try? Data(contentsOf: storeURL),
+              let decoded = try? JSONDecoder().decode([OfflineVideo].self, from: data) else { return }
+        entries = decoded
+    }
+
+    private func persist() {
+        guard let data = try? JSONEncoder().encode(entries) else { return }
+        try? data.write(to: storeURL, options: .atomic)
+    }
+
+    private static func safe(_ id: String) -> String {
+        id.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+    }
+
+    private static func relativeToHome(_ url: URL) -> String {
+        let home = URL(fileURLWithPath: NSHomeDirectory()).standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        if path.hasPrefix(home) {
+            var rel = String(path.dropFirst(home.count))
+            while rel.hasPrefix("/") { rel.removeFirst() }
+            return rel
+        }
+        // Chemins /private/var/... vs /var/... : on se rabat sur le dossier Library/...
+        if let r = path.range(of: "/Library/") {
+            return "Library/" + path[r.upperBound...]
+        }
+        return url.relativePath
+    }
+
+    static func allocatedSize(of url: URL) -> Int64 {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: url.path, isDirectory: &isDir) else { return 0 }
+        let keys: [URLResourceKey] = [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .fileSizeKey]
+        if !isDir.boolValue {
+            let v = try? url.resourceValues(forKeys: Set(keys))
+            return Int64(v?.totalFileAllocatedSize ?? v?.fileAllocatedSize ?? v?.fileSize ?? 0)
+        }
+        var total: Int64 = 0
+        if let en = fm.enumerator(at: url, includingPropertiesForKeys: keys) {
+            for case let f as URL in en {
+                let v = try? f.resourceValues(forKeys: Set(keys))
+                total += Int64(v?.totalFileAllocatedSize ?? v?.fileAllocatedSize ?? v?.fileSize ?? 0)
+            }
+        }
+        return total
+    }
+
+    fileprivate func setProgress(_ id: String, _ p: Double) {
+        guard let idx = entries.firstIndex(where: { $0.id == id }) else { return }
+        let clamped = max(0, min(0.999, p))
+        entries[idx].progress = clamped
+        if entries[idx].state == .preparing { entries[idx].state = .downloading }
+        let last = lastProgressNotify[id] ?? -1
+        if clamped - last >= 0.01 || clamped < last {
+            lastProgressNotify[id] = clamped
+            notify(id)
+            if Int(clamped * 100) % 10 == 0 { persist() }
+        }
+    }
+}
+
+// MARK: - Délégués
+
+extension OfflineDownloadManager: AVAssetDownloadDelegate, URLSessionDownloadDelegate {
+
+    func urlSession(_ session: URLSession,
+                    assetDownloadTask: AVAssetDownloadTask,
+                    didLoad timeRange: CMTimeRange,
+                    totalTimeRangesLoaded loadedTimeRanges: [NSValue],
+                    timeRangeExpectedToLoad: CMTimeRange) {
+        guard let id = assetDownloadTask.taskDescription else { return }
+        let expected = timeRangeExpectedToLoad.duration.seconds
+        guard expected.isFinite, expected > 0 else { return }
+        let loaded = loadedTimeRanges.reduce(0.0) { acc, v in
+            let s = v.timeRangeValue.duration.seconds
+            return acc + (s.isFinite ? s : 0)
+        }
+        setProgress(id, loaded / expected)
+    }
+
+    func urlSession(_ session: URLSession,
+                    assetDownloadTask: AVAssetDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        guard let id = assetDownloadTask.taskDescription else { return }
+        pendingHLSLocations[id] = location
+    }
+
+    func urlSession(_ session: URLSession,
+                    downloadTask: URLSessionDownloadTask,
+                    didWriteData bytesWritten: Int64,
+                    totalBytesWritten: Int64,
+                    totalBytesExpectedToWrite: Int64) {
+        guard let id = downloadTask.taskDescription, totalBytesExpectedToWrite > 0 else { return }
+        setProgress(id, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
+    }
+
+    func urlSession(_ session: URLSession,
+                    downloadTask: URLSessionDownloadTask,
+                    didFinishDownloadingTo location: URL) {
+        guard let id = downloadTask.taskDescription else { return }
+        if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            pendingHLSLocations.removeValue(forKey: id)
+            return
+        }
+        // Le fichier temporaire doit être déplacé avant la fin de cette méthode.
+        let dest = baseDirectory.appendingPathComponent("videos/\(Self.safe(id)).mp4")
+        try? FileManager.default.removeItem(at: dest)
+        do {
+            try FileManager.default.moveItem(at: location, to: dest)
+            pendingHLSLocations[id] = dest
+        } catch {
+            pendingHLSLocations.removeValue(forKey: id)
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard let id = task.taskDescription else { return }
+        let location = pendingHLSLocations.removeValue(forKey: id)
+
+        if cancelledIDs.contains(id) {
+            cancelledIDs.remove(id)
+            if let loc = location { try? FileManager.default.removeItem(at: loc) }
+            return
+        }
+        guard entry(for: id) != nil else {
+            if let loc = location { try? FileManager.default.removeItem(at: loc) }
+            return
+        }
+
+        if let error = error as NSError? {
+            if let loc = location { try? FileManager.default.removeItem(at: loc) }
+            let msg: String
+            switch error.code {
+            case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost:
+                msg = "Connexion perdue — touchez pour reprendre."
+            case NSURLErrorTimedOut:
+                msg = "Délai dépassé — touchez pour réessayer."
+            case NSURLErrorCancelled:
+                msg = "Téléchargement annulé."
+            default:
+                msg = "Échec : \(error.localizedDescription)"
+            }
+            fail(id, message: msg)
+            return
+        }
+
+        if let http = task.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            if let loc = location { try? FileManager.default.removeItem(at: loc) }
+            fail(id, message: "Serveur : HTTP \(http.statusCode)")
+            return
+        }
+
+        guard let loc = location else {
+            fail(id, message: "Fichier téléchargé introuvable.")
+            return
+        }
+        complete(id, location: loc)
+    }
+
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let ident = session.configuration.identifier else { return }
+            self.backgroundCompletionHandlers.removeValue(forKey: ident)?()
+        }
+    }
+}
