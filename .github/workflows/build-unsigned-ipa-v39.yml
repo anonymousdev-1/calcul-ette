@@ -1,8 +1,6 @@
 name: unusable_app V39 - unsigned IPA
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch: {}
 
 permissions: {}
