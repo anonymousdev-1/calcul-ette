@@ -17,7 +17,7 @@
                BlueprintIdentifier = "42AEFBAE01D2DFD981F7DA7D"
                BuildableName = "unusable_app.app"
                BlueprintName = "unusable_app"
-               ReferencedContainer = "container:unusable_app_V37.xcodeproj">
+               ReferencedContainer = "container:unusable_app_V38.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -47,7 +47,7 @@
             BlueprintIdentifier = "42AEFBAE01D2DFD981F7DA7D"
             BuildableName = "unusable_app.app"
             BlueprintName = "unusable_app"
-            ReferencedContainer = "container:unusable_app_V37.xcodeproj">
+            ReferencedContainer = "container:unusable_app_V38.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -64,7 +64,7 @@
             BlueprintIdentifier = "42AEFBAE01D2DFD981F7DA7D"
             BuildableName = "unusable_app.app"
             BlueprintName = "unusable_app"
-            ReferencedContainer = "container:unusable_app_V37.xcodeproj">
+            ReferencedContainer = "container:unusable_app_V38.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>
