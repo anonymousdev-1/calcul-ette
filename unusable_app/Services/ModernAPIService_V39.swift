@@ -2554,14 +2554,15 @@ final class ModernAPIService {
                 views: nil,
                 rating: nil,
                 ratings: nil,
-                url: "https://fr.pornhub.com/view_video.php?viewkey=\(vkey)",
-                default_thumb: posterURL,
-                thumb: posterURL,
                 publish_date: nil,
-                thumbs: posterURL.map { [VideoThumb(src: $0)] },
+                thumb: posterURL,
+                default_thumb: posterURL,
+                thumbs: posterURL.map { [Thumb(size: nil, width: nil, height: nil, src: $0)] },
                 tags: nil,
                 pornstars: creatorName.isEmpty ? nil : [Pornstar(pornstar_name: creatorName)],
-                categories: nil
+                categories: nil,
+                url: "https://fr.pornhub.com/view_video.php?viewkey=\(vkey)",
+                segment: nil
             )
         }
     }
