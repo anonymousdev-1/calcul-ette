@@ -295,16 +295,21 @@ final class NativeVideoPlayerViewController: AVPlayerViewController, UIGestureRe
             }
         }
 
+        // V43.1 : vérification plus courte — 6 s par source (local : 4 s), 15 s pour la dernière.
+        let isLastAttempt = index + 1 >= attempts.count
+        let checkDelay: TimeInterval = attempt.isLocal ? 4 : (isLastAttempt ? 15 : 6)
         let watchdog = DispatchWorkItem { [weak self] in
-            guard let self = self, !self.didStartPlaying else { return }
-            if self.player?.currentItem?.status == .unknown,
-               self.currentAttemptIndex + 1 < self.attempts.count {
-                self.collectedErrors.append("\(attempt.detail) · délai dépassé")
+            guard let self = self, !self.didStartPlaying, self.currentAttemptIndex == index else { return }
+            guard self.player?.currentItem?.status == .unknown else { return }
+            self.collectedErrors.append("\(attempt.detail) · délai dépassé")
+            if self.currentAttemptIndex + 1 < self.attempts.count {
                 self.advanceToNextAttempt()
+            } else {
+                self.finishWithFailure()
             }
         }
         stallWorkItem = watchdog
-        DispatchQueue.main.asyncAfter(deadline: .now() + 12, execute: watchdog)
+        DispatchQueue.main.asyncAfter(deadline: .now() + checkDelay, execute: watchdog)
 
         if shouldAutoPlay {
             player?.play()
@@ -705,6 +710,7 @@ final class NativeVideoPlayerViewController: AVPlayerViewController, UIGestureRe
         cameraOverlay.onLayout = { [weak self] in self?.cameraHUD.hostDidLayout() }
 
         let btn = cameraHUD.recordButton
+        cameraHUD.usesActionSheet = true
         btn.translatesAutoresizingMaskIntoConstraints = false
         btn.layer.shadowColor = UIColor.black.cgColor
         btn.layer.shadowOpacity = 0.35
@@ -713,13 +719,14 @@ final class NativeVideoPlayerViewController: AVPlayerViewController, UIGestureRe
         cameraOverlay.addSubview(btn)
         let guide = cameraOverlay.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            btn.centerYAnchor.constraint(equalTo: guide.centerYAnchor, constant: -30),
-            btn.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -12),
+            // V43.1 : en haut à droite, sous la barre du lecteur, toujours visible.
+            btn.topAnchor.constraint(equalTo: guide.topAnchor, constant: 54),
+            btn.trailingAnchor.constraint(equalTo: guide.trailingAnchor, constant: -14),
             btn.widthAnchor.constraint(equalToConstant: 46),
             btn.heightAnchor.constraint(equalToConstant: 46)
         ])
         cameraHUD.install(in: cameraOverlay, presenter: self,
-                          indicatorTop: guide.topAnchor, constant: 58,
+                          indicatorTop: guide.topAnchor, constant: 60,
                           previewTopInset: 104, previewBottomInset: 110)
         cameraHUD.sourceProvider = { [weak self] in
             guard let self = self else { return (id: nil, title: nil, video: nil) }

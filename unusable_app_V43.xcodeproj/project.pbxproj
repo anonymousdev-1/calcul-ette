@@ -61,7 +61,7 @@
 		576A0E423436D21D31FBBE02 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Video.swift; sourceTree = "<group>"; };
 		24286E1CB268B311A6E4B9CF = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSession_V36.swift; sourceTree = "<group>"; };
 		890E51B29A548ADA5CE5B2E8 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HtmlParserService_V38.swift; sourceTree = "<group>"; };
-		803B1DA919181339C6AFAE97 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModernAPIService_V41.swift; sourceTree = "<group>"; };
+		803B1DA919181339C6AFAE97 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModernAPIService_V43.swift; sourceTree = "<group>"; };
 		6F92E90F833CCA199412CEA4 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeImageLoader_V36.swift; sourceTree = "<group>"; };
 		50F51EC6AE9103A45C0F1578 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeNetworkService.swift; sourceTree = "<group>"; };
 		35E867731C9A1A35337ED2F6 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativePinView.swift; sourceTree = "<group>"; };
@@ -85,7 +85,7 @@
 		B10000000000000000000001 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistDetailViewController_V35.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaylistPickerViewController_V34.swift; sourceTree = "<group>"; };
 		B10000000000000000000003 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeSelectionViewController_V29.swift; sourceTree = "<group>"; };
-		B10000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMediaResourceLoader_V33.swift; sourceTree = "<group>"; };
+		B10000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMediaResourceLoader_V43.swift; sourceTree = "<group>"; };
 		B10000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeVideoPlayerViewController_V43.swift; sourceTree = "<group>"; };
 		B10000000000000000000006 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings_V36.swift; sourceTree = "<group>"; };
 		B10000000000000000000007 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLockManager_V41.swift; sourceTree = "<group>"; };
@@ -95,7 +95,7 @@
 		B1000000000000000000000B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionsViewController_V39.swift; sourceTree = "<group>"; };
 		B1000000000000000000000C = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortiesViewController_V43.swift; sourceTree = "<group>"; };
 		B1000000000000000000001D = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackPrefs_V40.swift; sourceTree = "<group>"; };
-		B1000000000000000000001E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HLSCacheProxy_V40.swift; sourceTree = "<group>"; };
+		B1000000000000000000001E = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HLSCacheProxy_V43.swift; sourceTree = "<group>"; };
 		B1000000000000000000001F = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaybackSpeedSheet_V40.swift; sourceTree = "<group>"; };
 		B10000000000000000000020 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OfflineDownloads_V43.swift; sourceTree = "<group>"; };
 		B10000000000000000000021 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VPNGuard_V41.swift; sourceTree = "<group>"; };
@@ -617,7 +617,7 @@
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 43;
+				CURRENT_PROJECT_VERSION = 44;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = unusable_app/Resources/Info_V43.plist;
@@ -625,7 +625,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.3;
+				MARKETING_VERSION = 4.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anonymous.unusable_app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -641,7 +641,7 @@
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 43;
+				CURRENT_PROJECT_VERSION = 44;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = unusable_app/Resources/Info_V43.plist;
@@ -649,7 +649,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.3;
+				MARKETING_VERSION = 4.3.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anonymous.unusable_app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

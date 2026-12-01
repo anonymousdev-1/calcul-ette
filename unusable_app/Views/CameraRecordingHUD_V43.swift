@@ -40,6 +40,13 @@ final class CameraRecordingHUD: NSObject, CameraRecorderHost {
     var onMessage: ((String) -> Void)?
     /// V43 : lecteur affiché (images incrustées dans l'enregistrement si l'option est active).
     var playerProvider: (() -> AVPlayer?)?
+    /// V43.1 : le bouton ouvre une feuille d'actions présentée explicitement par l'écran hôte
+    /// (au lieu d'un menu contextuel). Indispensable quand le bouton est dans un calque
+    /// placé au-dessus du lecteur : iOS ne sait pas d'où présenter un menu contextuel
+    /// hors de la hiérarchie du lecteur, et l'appui ne faisait alors plus rien.
+    var usesActionSheet = false {
+        didSet { updateRecordButton() }
+    }
     private var lastInterfaceOrientation: UIInterfaceOrientation = .unknown
 
     init(style: ButtonStyle) {
@@ -150,7 +157,110 @@ final class CameraRecordingHUD: NSObject, CameraRecorderHost {
     }
 
     @objc private func onRecordButtonTap() {
-        if CameraRecorder.shared.state == .recording { stop() }
+        let rec = CameraRecorder.shared
+        switch rec.state {
+        case .recording:
+            stop()
+        case .idle:
+            if usesActionSheet { presentModeSheet() }
+        default:
+            break
+        }
+    }
+
+    /// Présentateur réellement disponible (le lecteur, ou ce qu'il affiche déjà par-dessus).
+    private func topPresenter() -> UIViewController? {
+        guard var p = presenter else { return nil }
+        while let next = p.presentedViewController, !next.isBeingDismissed { p = next }
+        return p
+    }
+
+    /// Feuille « Filmer pendant la lecture ». La caméra ne s'allume qu'après le choix d'un mode.
+    func presentModeSheet() {
+        guard let p = topPresenter(), !(p is UIAlertController) else { return }
+        ThemeManager.shared.selectionHaptic()
+        let s = AppSettings.shared
+        let sheet = UIAlertController(title: "Filmer pendant la lecture",
+                                      message: "La caméra s'allume seulement après ton choix.",
+                                      preferredStyle: .actionSheet)
+        let def = s.cameraDefaultMode
+        let modes = [def] + CameraCaptureMode.allCases.filter { $0 != def }
+        for m in modes {
+            let unsupported = m == .both && !CameraCaptureMode.isMultiCamSupported
+            var title = m.title
+            if unsupported { title += " (non pris en charge)" } else if m == def { title += " · par défaut" }
+            let a = UIAlertAction(title: title, style: .default) { [weak self] _ in
+                self?.start(mode: m)
+            }
+            a.isEnabled = !unsupported
+            a.setValue(UIImage(systemName: m.symbol), forKey: "image")
+            sheet.addAction(a)
+        }
+        let mic = UIAlertAction(title: s.cameraRecordAudio ? "Son du micro : activé" : "Son du micro : coupé",
+                                style: .default) { [weak self] _ in
+            AppSettings.shared.cameraRecordAudio.toggle()
+            self?.reopenSheetSoon()
+        }
+        mic.setValue(UIImage(systemName: s.cameraRecordAudio ? "mic.fill" : "mic.slash.fill"), forKey: "image")
+        sheet.addAction(mic)
+        let preview = UIAlertAction(title: s.cameraShowPreview ? "Aperçu : affiché" : "Aperçu : masqué",
+                                    style: .default) { [weak self] _ in
+            AppSettings.shared.cameraShowPreview.toggle()
+            self?.reopenSheetSoon()
+        }
+        preview.setValue(UIImage(systemName: "pip"), forKey: "image")
+        sheet.addAction(preview)
+        let composite = UIAlertAction(title: "Inclure la vidéo regardée : \(s.cameraCompositeMode.shortTitle)",
+                                      style: .default) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self?.presentCompositeSheet() }
+        }
+        composite.setValue(UIImage(systemName: "rectangle.on.rectangle"), forKey: "image")
+        sheet.addAction(composite)
+        let library = UIAlertAction(title: "Mes enregistrements", style: .default) { [weak self] _ in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self?.openLibrary() }
+        }
+        library.setValue(UIImage(systemName: "film.stack"), forKey: "image")
+        sheet.addAction(library)
+        sheet.addAction(UIAlertAction(title: "Annuler", style: .cancel))
+        anchor(sheet)
+        p.present(sheet, animated: true)
+    }
+
+    private func presentCompositeSheet() {
+        guard let p = topPresenter(), !(p is UIAlertController) else { return }
+        let current = AppSettings.shared.cameraCompositeMode
+        let sheet = UIAlertController(title: "Inclure la vidéo regardée",
+                                      message: "Ajoute l'image de la vidéo en cours dans l'enregistrement final.",
+                                      preferredStyle: .actionSheet)
+        for m in CameraCompositeMode.allCases {
+            sheet.addAction(UIAlertAction(title: (m == current ? "✓ " : "") + m.title, style: .default) { [weak self] _ in
+                AppSettings.shared.cameraCompositeMode = m
+                self?.reopenSheetSoon()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Retour", style: .cancel) { [weak self] _ in self?.reopenSheetSoon() })
+        anchor(sheet)
+        p.present(sheet, animated: true)
+    }
+
+    private func reopenSheetSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self = self, CameraRecorder.shared.state == .idle else { return }
+            self.presentModeSheet()
+        }
+    }
+
+    private func anchor(_ sheet: UIAlertController) {
+        guard let pop = sheet.popoverPresentationController else { return }
+        if recordButton.window != nil {
+            pop.sourceView = recordButton
+            pop.sourceRect = recordButton.bounds
+            pop.permittedArrowDirections = [.up, .down, .left, .right]
+        } else if let v = presenter?.view {
+            pop.sourceView = v
+            pop.sourceRect = CGRect(x: v.bounds.midX, y: v.bounds.midY, width: 1, height: 1)
+            pop.permittedArrowDirections = []
+        }
     }
 
     private func show(_ message: String) {
@@ -239,8 +349,13 @@ final class CameraRecordingHUD: NSObject, CameraRecorderHost {
         if rec.state == .starting || rec.state == .stopping { cfg.showsActivityIndicator = true }
         recordButton.configuration = cfg
         recordButton.isHidden = !AppSettings.shared.cameraShowButton && !active
-        recordButton.menu = active ? nil : makeMenu()
-        recordButton.showsMenuAsPrimaryAction = !active
+        if usesActionSheet {
+            recordButton.menu = nil
+            recordButton.showsMenuAsPrimaryAction = false
+        } else {
+            recordButton.menu = active ? nil : makeMenu()
+            recordButton.showsMenuAsPrimaryAction = !active
+        }
         recordButton.accessibilityLabel = active ? "Arrêter l'enregistrement" : "Filmer pendant la lecture"
     }
 
