@@ -46,7 +46,7 @@ jobs:
           echo "APP=$APP"
           SCEN=""
           if [ -n "${{ github.event.inputs.scenario }}" ]; then SCEN=".github/sim/scenarios/${{ github.event.inputs.scenario }}"; fi
-          bash .github/sim/sim_run.sh "$APP" "com.anonymous.unusable_app" sim-results "${{ github.event.inputs.devices }}" "$SCEN"
+          bash .github/sim/sim_run.sh "$APP" "com.anonymousdev-1.calcul-ette" sim-results "${{ github.event.inputs.devices }}" "$SCEN"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
