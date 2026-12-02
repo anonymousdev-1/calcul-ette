@@ -4,9 +4,9 @@
 
 # calcul'ette
 
-**A 100 % native iOS video player, hidden behind a working calculator.**
+**A 100 % native iOS video player for Pornhub, hidden behind a working calculator.**
 
-**Un lecteur vidéo iOS 100 % natif, caché derrière une calculatrice qui fonctionne.**
+**Un lecteur vidéo iOS 100 % natif pour Pornhub, caché derrière une calculatrice qui fonctionne.**
 
 [![Latest release](https://img.shields.io/github/v/release/anonymousdev-1/calcul-ette?include_prereleases&label=version&color=orange)](https://github.com/anonymousdev-1/calcul-ette/releases)
 [![Downloads](https://img.shields.io/github/downloads/anonymousdev-1/calcul-ette/total?color=brightgreen)](https://github.com/anonymousdev-1/calcul-ette/releases)
@@ -20,8 +20,9 @@
 
 [English](#-english) · [Français](#-français)
 
-> ⚠️ **18+ only.** calcul'ette gives access to adult content from third-party websites. It is meant for adults only, where this content is legal.
-> **Réservé aux adultes (18+).** calcul'ette donne accès à du contenu pour adultes provenant de sites tiers. Elle est destinée aux seuls adultes, là où ce contenu est légal.
+> ⚠️ **18+ only.** calcul'ette is an **unofficial Pornhub client**. It is meant for adults only, where this content is legal. calcul'ette is not affiliated with, endorsed by or sponsored by Pornhub or Aylo; "Pornhub" is a trademark of its owner.
+>
+> ⚠️ **Réservé aux adultes (18+).** calcul'ette est un **client Pornhub non officiel**. Elle est destinée aux seuls adultes, là où ce contenu est légal. calcul'ette n'est ni affiliée à Pornhub ou Aylo, ni approuvée ou sponsorisée par eux ; « Pornhub » est une marque de son propriétaire.
 
 </div>
 
@@ -62,7 +63,7 @@
 
 ### What is calcul'ette?
 
-calcul'ette is a **100 % native** video streaming app for iPhone and iPad: there is no WebView anywhere.
+calcul'ette is a **100 % native Pornhub video player** for iPhone and iPad: there is no WebView anywhere. Videos, thumbnails, search, categories, stars, playlists and your Pornhub account (optional) are all displayed with native iOS components.
 
 It is **hidden behind an Apple-style calculator** that really works. Typing your code followed by `=` opens the app. It also has offline downloads, encrypted storage, a TikTok-style "Shorties" feed, and Liquid Glass design.
 
@@ -79,7 +80,7 @@ It is **hidden behind an Apple-style calculator** that really works. Typing your
 - **Home:** Featured, New today, Most viewed…
 - **Suggestions:** an infinite list of large thumbnails.
 - **Shorties:** a vertical full-screen feed, TikTok / Instagram style.
-- **Search**, **Account** (playlists, saved videos, history, offline videos, recordings).
+- **Search** across Pornhub, plus **Account**: log in to your Pornhub account (optional), playlists, saved videos, history, offline videos, recordings.
 - History only records a video **when playback actually starts**.
 - **Liquid Glass tab bar** (iOS 26+).
 
@@ -146,7 +147,7 @@ It is **hidden behind an Apple-style calculator** that really works. Typing your
 | Any video | "Download offline" | save it, encrypted |
 
 ### Security & privacy
-- **No analytics, no tracking.** The account login is optional.
+- **No analytics, no tracking.** Logging in to your Pornhub account is optional; your credentials stay in the iOS Keychain on your device.
 - Code in the **Keychain**; files encrypted with **AES-256-GCM**.
 - The camera is **never** activated without your tap.
 - The app is blurred in the app switcher (optional).
@@ -206,7 +207,7 @@ Design, development and translations: **anonymousdev-1**.
 
 ### Qu'est-ce que calcul'ette ?
 
-calcul'ette est une app de streaming vidéo **100 % native** pour iPhone et iPad : aucune WebView nulle part.
+calcul'ette est un **lecteur vidéo Pornhub 100 % natif** pour iPhone et iPad : aucune WebView nulle part. Vidéos, miniatures, recherche, catégories, stars, playlists et votre compte Pornhub (optionnel) sont tous affichés avec des composants iOS natifs.
 
 Elle est **cachée derrière une calculatrice façon Apple** qui fonctionne vraiment. Votre code suivi de `=` ouvre l'app. Elle propose aussi des téléchargements hors ligne, un stockage chiffré, un fil « Shorties » façon TikTok et le design Liquid Glass.
 
@@ -223,7 +224,7 @@ Elle est **cachée derrière une calculatrice façon Apple** qui fonctionne vrai
 - **Accueil :** À la une, Nouveautés du jour, Les plus vues…
 - **Suggestions :** liste infinie de grandes miniatures.
 - **Shorties :** fil vertical plein écran, façon TikTok / Instagram.
-- **Recherche**, **Compte** (playlists, enregistrées, historique, hors ligne, enregistrements).
+- **Recherche** dans Pornhub, plus **Compte** : connexion à votre compte Pornhub (optionnelle), playlists, enregistrées, historique, hors ligne, enregistrements.
 - L'historique n'enregistre une vidéo **que quand la lecture démarre vraiment**.
 - **Barre d'onglets Liquid Glass** (iOS 26+).
 
@@ -290,7 +291,7 @@ Elle est **cachée derrière une calculatrice façon Apple** qui fonctionne vrai
 | Toute vidéo | « Télécharger hors ligne » | l'enregistrer, chiffrée |
 
 ### Sécurité & confidentialité
-- **Aucune statistique, aucun pistage.** La connexion à un compte est optionnelle.
+- **Aucune statistique, aucun pistage.** La connexion à votre compte Pornhub est optionnelle ; vos identifiants restent dans le trousseau iOS de votre appareil.
 - Code dans le **trousseau iOS** ; fichiers chiffrés en **AES-256-GCM**.
 - La caméra n'est **jamais** activée sans que vous touchiez le bouton.
 - L'app est floutée dans le multitâche (optionnel).
