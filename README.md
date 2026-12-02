@@ -180,10 +180,10 @@ Requirements: macOS with **Xcode 26**.
 ```bash
 git clone https://github.com/anonymousdev-1/calcul-ette.git
 cd calcul-ette
-xcodebuild -project unusable_app_V43.xcodeproj -scheme unusable_app \
+xcodebuild -project calcul-ette.xcodeproj -scheme calcul-ette \
   -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO
 ```
-The GitHub Actions workflow `.github/workflows/build-unsigned-ipa-v43.yml` produces an unsigned IPA.
+The GitHub Actions workflow `.github/workflows/build.yml` produces an unsigned IPA.
 
 ### Credits
 Design, development and translations: **anonymousdev-1**.
@@ -324,10 +324,10 @@ Prérequis : macOS avec **Xcode 26**.
 ```bash
 git clone https://github.com/anonymousdev-1/calcul-ette.git
 cd calcul-ette
-xcodebuild -project unusable_app_V43.xcodeproj -scheme unusable_app \
+xcodebuild -project calcul-ette.xcodeproj -scheme calcul-ette \
   -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO
 ```
-Le workflow GitHub Actions `.github/workflows/build-unsigned-ipa-v43.yml` produit une IPA non signée.
+Le workflow GitHub Actions `.github/workflows/build.yml` produit une IPA non signée.
 
 ### Crédits
 Design, développement et traductions : **anonymousdev-1**.

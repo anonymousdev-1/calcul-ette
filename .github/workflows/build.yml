@@ -1,0 +1,23 @@
+name: Build calcul'ette IPA
+
+on:
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ipa:
+    uses: Jeho974/ipa-build-template/.github/workflows/build-unsigned-ipa.yml@main
+    permissions:
+      contents: write
+    with:
+      kind: xcode
+      project_dir: .
+      project: calcul-ette.xcodeproj
+      scheme: calcul-ette
+      app_name: calculette
+      configuration: Release
+      runner: macos-26
+      bundle_id: com.anonymousdev-1.calcul-ette
+      source_name: calcul'ette
+      release: false

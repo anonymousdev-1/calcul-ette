@@ -30,7 +30,7 @@ jobs:
       - name: Build for the simulator
         run: |
           set -o pipefail
-          xcodebuild build -project unusable_app_V43.xcodeproj -scheme "unusable_app" -configuration Debug \
+          xcodebuild build -project calcul-ette.xcodeproj -scheme "calcul-ette" -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=YES AD_HOC_CODE_SIGNING_ALLOWED=YES \
             DEVELOPMENT_TEAM= CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER= 2>&1 | tee build.log | grep -E "error:|warning: .*deprecated|BUILD" | tail -n 60
