@@ -2010,7 +2010,7 @@ Abonnements
 Abonniert für %@
 Abonniert ✓
 Abonnenten
-Zuhause
+Startseite
 Zugriff verweigert
 Kamerazugriff verweigert. Erlauben Sie es in den Einstellungen › calcul'ette › Kamera.
 Schalten Sie den Ton ein oder aus
@@ -2038,7 +2038,7 @@ Aussehen
 Nach 1 Minute
 Nach 5 Minuten
 Nach einem Abbruch, einem Fehler oder dem Schließen der App wird der Download dort fortgesetzt, wo er gestoppt wurde.
-Hinten
+Rückkamera
 Stoppen Sie die Aufnahme
 Stoppen Sie die Kameraaufzeichnung
 Stoppen Sie am Ende des Videos
@@ -2075,7 +2075,7 @@ Erlauben Face ID / Touch ID
 Erlauben Sie das Hinzufügen von Fotos in den Einstellungen › calcul'ette › Fotos.
 1 Minute vorwärts
 10 s vorwärts
-Vorne
+Frontkamera
 „Du bist offline“-Banner
 Rote Balken, „Fortsetzen“ und „Weiter ansehen“
 iOS Blau
@@ -2110,7 +2110,7 @@ Ziffer %@
 Dateiverschlüsselung
 Wählen Sie einen Code
 Fünf
-Licht (Thema)
+Hell
 Code auf · %@
 Aktueller Code
 Passcode
@@ -2239,7 +2239,7 @@ Gesten (Player und Shorties): Halten Sie eine Seite des Videos → 2×. Ohne los
 HD: an
 HD: aus
 HLS: kein Stream
-Geschichte
+Verlauf
 Offline
 Offline · keine Verbindung erforderlich
 Offline · Ihre heruntergeladenen Videos
@@ -2465,7 +2465,7 @@ Server: HTTP %@
 Server ausgelastet (HTTP %@)
 Sitzung und Cookies synchronisiert.
 Sitzung abgelaufen – melden Sie sich auf der Registerkarte „Konto“ erneut an.
-Dunkel (Thema)
+Dunkel
 Ton aus
 Mikrofonton
 Mikrofonton: ein
@@ -2589,7 +2589,7 @@ Ansichten
 Überprüfen Sie es beim Start
 Schnelles WLAN: nur ein Download mit niedriger Priorität. Schwache Verbindung, Mobilfunk oder Video wird geladen: Angehalten, am Ende der Wiedergabe fortgesetzt.
 Null
-hinten
+Rückkamera
 Berechnen der verbleibenden Zeit…
 calcul'ette prüft, ob ein externes VPN aktiv ist (Mullvad, NordVPN, Proton VPN, Surfshark, ExpressVPN, CyberGhost, PIA, IVPN, Windscribe, WireGuard, OpenVPN…). Die Prüfung läuft im Hintergrund ab, sobald die App geöffnet wird, also bereits vor dem Entsperren; Die Warnung erscheint direkt nach dem Entsperren. Keine Meldung, wenn das VPN verbunden ist.
 Kanäle
@@ -2739,7 +2739,7 @@ Apariencia
 Después de 1 minuto
 Después de 5 minutos
 Después de una caída, un error o el cierre de la aplicación, la descarga se reanuda donde se detuvo.
-Trasero
+Trasera
 Dejar de grabar
 Detener la grabación de la cámara
 Deténgase al final del vídeo.
@@ -2776,7 +2776,7 @@ Permitir Face ID / Touch ID
 Permitir agregar fotos en Configuración › calcul'ette › Fotos.
 Adelante 1 minuto
 Adelante 10 s
-Frente
+Frontal
 Banner "Estás desconectado"
 Barras rojas, "Reanudar" y "Continuar viendo"
 iOS azul
@@ -2811,7 +2811,7 @@ Dígito %@
 Cifrado de archivos
 Elige un código
 Cinco
-Luz (tema)
+Claro
 Código en · %@
 Código actual
 Código de acceso
@@ -2940,7 +2940,7 @@ Gestos (jugador y Shorties): mantén presionado un lado del video → 2×. Sin s
 HD: encendido
 HD: apagado
 HLS: sin transmisión
-Historia
+Historial
 Sin conexión
 Sin conexión · no se necesita conexión
 Sin conexión · tus vídeos descargados
@@ -3166,7 +3166,7 @@ Servidor: HTTP %@
 Servidor ocupado (HTTP %@)
 Sesión y cookies sincronizadas.
 La sesión expiró: inicie sesión nuevamente en la pestaña Cuenta.
-Oscuro (tema)
+Oscuro
 Sonido apagado
 Sonido del micrófono
 Sonido del micrófono: activado
@@ -3290,7 +3290,7 @@ Comprobando…
 Comprobar en el lanzamiento
 Wi-Fi rápido: solo una descarga con prioridad baja. Conexión débil, celular o cargando video: pausado, reanudado al final de la reproducción.
 Cero
-trasero
+trasera
 calculando el tiempo restante...
 calcul'ette comprueba que una VPN externa esté activa (Mullvad, NordVPN, Proton VPN, Surfshark, ExpressVPN, CyberGhost, PIA, IVPN, Windscribe, WireGuard, OpenVPN…). La verificación se ejecuta en segundo plano tan pronto como se abre la aplicación, incluso antes de desbloquearla; la alerta aparece justo después del desbloqueo. No hay mensaje si la VPN está conectada.
 canales
@@ -3412,7 +3412,7 @@ Abbonamenti
 Iscritto a %@
 Iscritto ✓
 Abbonati
-Casa
+Home
 Accesso negato
 Accesso alla telecamera negato. Consentilo in Impostazioni › calcul'ette › Fotocamera.
 Attiva o disattiva l'audio
@@ -3477,7 +3477,7 @@ Consenti Face ID / Touch ID
 Consenti l'aggiunta di foto in Impostazioni › calcul'ette › Foto.
 Avanti 1 minuto
 Avanti 10 secondi
-Fronte
+Frontale
 Banner "Sei offline".
 Barre rosse, “Riprendi” e “Continua a guardare”
 iOS Blu
@@ -3512,7 +3512,7 @@ Cifra %@
 Crittografia dei file
 Scegli un codice
 Cinque
-Luce (tema)
+Chiaro
 Codice su · %@
 Codice attuale
 Codice di accesso
@@ -3520,7 +3520,7 @@ Codice di verifica
 Codice sbagliato. Riprova.
 Codice non valido.
 Come un selfie
-Conto
+Account
 Account registrato: %@\nI tuoi video salvati localmente verranno conservati.
 Account disconnesso.
 Conti
@@ -3641,7 +3641,7 @@ Gesti (lettore e Shorties): tieni un lato del video → 2×. Senza lasciare anda
 HD: acceso
 HD: spento
 HLS: nessun flusso
-Storia
+Cronologia
 Non in linea
 Offline · nessuna connessione necessaria
 Offline · i tuoi video scaricati
@@ -3867,7 +3867,7 @@ Server: HTTP %@
 Server occupato (HTTP %@)
 Sessione e cookie sincronizzati.
 Sessione scaduta: accedi nuovamente nella scheda Account.
-Scuro (tema)
+Scuro
 Suono disattivato
 Suono del microfono
 Suono del microfono: attivo
@@ -4113,7 +4113,7 @@ Assinaturas
 Inscrito em %@
 Inscrito ✓
 Assinantes
-Página inicial
+Início
 Acesso negado
 Acesso à câmera negado. Permita em Configurações › calcul'ette › Câmera.
 Ativar ou desativar o som
@@ -4178,7 +4178,7 @@ Permitir Face ID/Touch ID
 Permitir adicionar fotos em Configurações › calcul'ette › Fotos.
 Avançar 1 minuto
 Avançar 10 s
-Frente
+Frontal
 Banner “Você está off-line”
 Barras vermelhas, “Retomar” e “Continuar assistindo”
 iOS Azul
@@ -4213,7 +4213,7 @@ Dígito %@
 Criptografia de arquivo
 Escolha um código
 Cinco
-Luz (tema)
+Claro
 Código em · %@
 Código atual
 Senha
@@ -4342,7 +4342,7 @@ Gestos (player e Shorties): segure um lado do vídeo → 2×. Sem soltar, desliz
 Alta definição: ativado
 HD: desligado
 HLS: sem transmissão
-História
+Histórico
 Off-line
 Off-line · sem necessidade de conexão
 Off-line · seus vídeos baixados
@@ -4568,7 +4568,7 @@ Servidor: HTTP %@
 Servidor ocupado (HTTP %@)
 Sessão e cookies sincronizados.
 Sessão expirada – faça login novamente na guia Conta.
-Escuro (tema)
+Escuro
 Som desligado
 Som do microfone
 Som do microfone: ligado
@@ -4620,7 +4620,7 @@ Download excluído
 Downloads durante a reprodução
 Baixando… %@
 Baixar
-Baixar off-line
+Baixar offline
 Baixar off-line (%@p)
 Baixado · %@
 URL de autenticação inválida.
@@ -4814,7 +4814,7 @@ Abonnementen
 Geabonneerd op %@
 Geabonneerd ✓
 Abonnees
-Thuis
+Start
 Toegang geweigerd
 Cameratoegang geweigerd. Sta dit toe via Instellingen › calcul'ette › Camera.
 Zet het geluid aan of uit
@@ -4842,7 +4842,7 @@ Uiterlijk
 Na 1 minuut
 Na 5 minuten
 Na een uitval, een fout of het afsluiten van de app gaat de download verder waar deze gestopt was.
-Achterkant
+Achter
 Stop met opnemen
 Camera-opname stoppen
 Stop aan het einde van de video
@@ -4879,7 +4879,7 @@ Toestaan Face ID / Touch ID
 Sta het toevoegen van foto's toe in Instellingen › calcul'ette › Foto's.
 1 minuut vooruit
 10 seconden vooruit
-Voorkant
+Voor
 Banner met de tekst 'Je bent offline'
 Rode balken, “Hervatten” en “Doorgaan met kijken”
 iOS-blauw
@@ -4914,7 +4914,7 @@ Cijfer %@
 Bestandsversleuteling
 Kies een code
 Vijf
-Licht (thema)
+Licht
 Codeer op · %@
 Huidige code
 Toegangscode
@@ -4922,7 +4922,7 @@ Verificatiecode
 Verkeerde code. Probeer het opnieuw.
 Ongeldige code.
 Zoals een selfie
-Rekening
+Account
 Ingelogd account: %@\nJe lokaal opgeslagen video's blijven behouden.
 Account uitgelogd.
 Rekeningen
@@ -5269,7 +5269,7 @@ Server: HTTP %@
 Server bezet (HTTP %@)
 Sessie en cookies gesynchroniseerd.
 Sessie verlopen: meld u opnieuw aan op het tabblad Account.
-Donker (thema)
+Donker
 Geluid uit
 Microfoon geluid
 Microfoongeluid: aan
@@ -5393,7 +5393,7 @@ Controleren…
 Controleer bij de lancering
 Snelle wifi: slechts één download met lage prioriteit. Zwakke verbinding, mobiel of video wordt geladen: gepauzeerd, hervat aan het einde van het afspelen.
 Nul
-achterkant
+achter
 resterende tijd berekenen...
 calcul'ette controleert of een externe VPN actief is (Mullvad, NordVPN, Proton VPN, Surfshark, ExpressVPN, CyberGhost, PIA, IVPN, Windscribe, WireGuard, OpenVPN...). De controle wordt op de achtergrond uitgevoerd zodra de app wordt geopend, zelfs vóór het ontgrendelen; de waarschuwing verschijnt direct na het ontgrendelen. Geen bericht als de VPN is verbonden.
 kanalen
@@ -5515,7 +5515,7 @@ Subskrypcje
 Zasubskrybowano %@
 Subskrybowano ✓
 Abonenci
-Dom
+Strona główna
 Odmowa dostępu
 Odmowa dostępu do aparatu. Zezwól na to w Ustawieniach › calcul'ette › Aparat.
 Włącz lub wyłącz dźwięk
@@ -5543,7 +5543,7 @@ Wygląd
 Po 1 minucie
 Po 5 minutach
 Po porzuceniu, błędzie lub zamknięciu aplikacji pobieranie zostanie wznowione w miejscu, w którym zostało zatrzymane.
-Tył
+Tylna
 Zatrzymaj nagrywanie
 Zatrzymaj nagrywanie z kamery
 Zatrzymaj się na końcu filmu
@@ -5580,7 +5580,7 @@ Zezwalaj na Face ID / Touch ID
 Zezwól na dodawanie zdjęć w Ustawieniach › calcul'ette › Zdjęcia.
 Do przodu 1 min
 Do przodu 10 s
-Przód
+Przednia
 Baner „Jesteś offline”.
 Czerwone paski, „Wznów” i „Kontynuuj oglądanie”
 Niebieski iOS
@@ -5615,7 +5615,7 @@ Cyfra %@
 Szyfrowanie plików
 Wybierz kod
 Pięć
-Światło (motyw)
+Jasny
 Kod włączony · %@
 Aktualny kod
 Hasło
@@ -5970,7 +5970,7 @@ Serwer: HTTP %@
 Serwer zajęty (HTTP %@)
 Sesja i pliki cookie zsynchronizowane.
 Sesja wygasła — zaloguj się ponownie w zakładce Konto.
-Ciemny (motyw)
+Ciemny
 Wyłącz dźwięk
 Dźwięk mikrofonu
 Dźwięk mikrofonu: włączony
@@ -6094,7 +6094,7 @@ Sprawdzam…
 Sprawdź przy uruchomieniu
 Szybkie Wi-Fi: tylko jedno pobranie z niskim priorytetem. Słabe połączenie, komórkowe lub ładowanie wideo: wstrzymane, wznowione po zakończeniu odtwarzania.
 Zero
-tył
+tylna
 obliczanie pozostałego czasu…
 calcul'ette sprawdza, czy zewnętrzna sieć VPN jest aktywna (Mullvad, NordVPN, Proton VPN, Surfshark, ExpressVPN, CyberGhost, PIA, IVPN, Windscribe, WireGuard, OpenVPN…). Kontrola działa w tle zaraz po otwarciu aplikacji, nawet przed odblokowaniem; alert pojawia się zaraz po odblokowaniu. Brak komunikatu, jeśli VPN jest podłączony.
 kanały
@@ -6244,7 +6244,7 @@ Gwiazdy
 Через 1 минуту
 Через 5 минут
 После прерывания, ошибки или закрытия приложения загрузка возобновляется с того места, где она была остановлена.
-Задний
+Задняя
 Остановить запись
 Остановить запись камеры
 Остановитесь в конце видео
@@ -6281,7 +6281,7 @@ VPN-туннель не обнаружен · нажмите, чтобы про�
 Разрешите добавление фотографий в Настройки › calcul'ette › Фотографии.
 Вперед на 1 мин.
 Вперед 10 с
-Фронт
+Фронтальная
 Баннер «Вы офлайн»
 Красные полосы: «Возобновить» и «Продолжить просмотр».
 iOS Синий
@@ -6316,7 +6316,7 @@ iOS Синий
 Шифрование файлов
 Выберите код
 Пять
-Свет (тема)
+Светлая
 Код на · %@
 Текущий код
 Код доступа
@@ -6671,7 +6671,7 @@ Shorties качество
 Сервер занят (HTTP %@)
 Сеанс и файлы cookie синхронизированы.
 Срок действия сеанса истек — войдите снова во вкладке «Аккаунт».
-Темный (тема)
+Тёмная
 Звук выключен
 Звук микрофона
 Звук микрофона: включен
@@ -6723,7 +6723,7 @@ Shorties качество
 Загрузки во время воспроизведения
 Загрузка… %@
 Скачать
-Скачать оффлайн
+Скачать офлайн
 Скачать офлайн (%@p)
 Загружено · %@
 Неверный URL-адрес аутентификации.
@@ -6795,7 +6795,7 @@ VPN отключен · доступны офлайн-видео
 Проверьте при запуске
 Быстрый Wi-Fi: только одна загрузка с низким приоритетом. Слабое соединение, сотовая связь или загрузка видео: пауза, возобновление в конце воспроизведения.
 Ноль
-задний
+задняя
 расчет оставшегося времени…
 calcul'ette проверяет, активен ли внешний VPN (Mullvad, NordVPN, Proton VPN, Surfshark, ExpressVPN, CyberGhost, PIA, IVPN, Windscribe, WireGuard, OpenVPN…). Проверка запускается в фоновом режиме, как только приложение открывается, даже до его разблокировки; предупреждение появляется сразу после разблокировки. Нет сообщения, если VPN подключен.
 каналы
@@ -6917,7 +6917,7 @@ Shortie
 Підписано на %@
 Підписався ✓
 Підписники
-Додому
+Головна
 Доступ заборонено
 Доступ до камери заборонено. Дозвольте це в налаштуваннях › calcul'ette › Камера.
 Увімкніть або вимкніть звук
@@ -6982,7 +6982,7 @@ Shortie
 Дозвольте додавати фотографії в налаштуваннях › calcul'ette › фотографії.
 Вперед на 1 хв
 Вперед 10 с
-Фронт
+Фронтальна
 Банер «Ви поза мережею».
 Червоні смуги, «Продовжити» та «Продовжити перегляд»
 iOS Blue
@@ -7017,7 +7017,7 @@ iOS Blue
 Шифрування файлів
 Виберіть код
 П'ять
-Світло (тема)
+Світла
 Код на · %@
 Поточний код
 Пароль
@@ -7025,7 +7025,7 @@ iOS Blue
 Неправильний код. Спробуйте знову.
 Невірний код.
 Як селфі
-Обліковий запис
+Акаунт
 Ви ввійшли в обліковий запис: %@\nВаші локально збережені відео будуть збережені.
 Ви вийшли з облікового запису.
 Облікові записи
@@ -7372,7 +7372,7 @@ Shorties якість
 Сервер зайнятий (HTTP %@)
 Сеанс і файли cookie синхронізовано.
 Сеанс закінчився — увійдіть ще раз на вкладці Обліковий запис.
-Темний (тема)
+Темна
 Звук вимкнено
 Звук мікрофона
 Звук мікрофона: увімк
@@ -7496,7 +7496,7 @@ VPN відключено · доступні офлайн-відео
 Перевірте при запуску
 Швидкий Wi-Fi: лише одне завантаження з низьким пріоритетом. Слабке з’єднання, стільниковий зв’язок або завантаження відео: призупинено, відновлено в кінці відтворення.
 Нуль
-задній
+задня
 розрахунок часу, що залишився...
 calcul'ette перевіряє, чи активна зовнішня VPN (Mullvad, NordVPN, Proton VPN, Surfshark, ExpressVPN, CyberGhost, PIA, IVPN, Windscribe, WireGuard, OpenVPN…). Перевірка виконується у фоновому режимі, щойно програма відкривається, навіть до розблокування; сповіщення з'являється одразу після розблокування. Немає повідомлення, якщо VPN підключено.
 канали
@@ -7718,7 +7718,7 @@ Kanallar
 Dosya şifreleme
 Bir kod seçin
 Beş
-Işık (tema)
+Açık
 Kod açık · %@
 Geçerli kod
 Şifre
@@ -7765,7 +7765,7 @@ Bu videoda · %@ hesap%@
 Son videoda: %@
 Tekrar çevrimiçi
 Wi-Fi olmadan indirmeden önce onay ister
-Iki
+İki
 Çevrimdışı kullanılabilir
 Çevrimdışı kullanılabilir ✓
 Çevrimdışı kullanılabilir
@@ -7847,7 +7847,7 @@ Hareketler (oynatıcı ve Shorties): videonun bir tarafını tutun → 2×. Bır
 HD: açık
 HD: kapalı
 HLS: akış yok
-Tarih
+Geçmiş
 Çevrimdışı
 Çevrimdışı · bağlantıya gerek yok
 Çevrimdışı · indirdiğiniz videolar
@@ -8073,7 +8073,7 @@ Sunucu: HTTP %@
 Sunucu meşgul (HTTP %@)
 Oturum ve çerezler senkronize edildi.
 Oturumun süresi doldu; Hesap sekmesinde tekrar oturum açın.
-Koyu (tema)
+Koyu
 Ses kapalı
 Mikrofon sesi
 Mikrofon sesi: açık
@@ -8319,7 +8319,7 @@ Yıldızlar
 مشترك في %@
 تم الاشتراك ✓
 المشتركين
-الصفحة الرئيسية
+الرئيسية
 تم رفض الوصول
 تم رفض الوصول إلى الكاميرا. اسمح بذلك في الإعدادات › calcul'ette › الكاميرا.
 تشغيل الصوت أو إيقافه
@@ -8347,7 +8347,7 @@ Yıldızlar
 بعد 1 دقيقة
 بعد 5 دقائق
 بعد الانقطاع أو حدوث خطأ أو إغلاق التطبيق، يتم استئناف التنزيل من حيث توقف.
-خلفي
+الخلفية
 توقف عن التسجيل
 إيقاف تسجيل الكاميرا
 توقف عند نهاية الفيديو
@@ -8384,7 +8384,7 @@ Yıldızlar
 السماح بإضافة الصور في الإعدادات › calcul'ette › الصور.
 إلى الأمام 1 دقيقة
 إلى الأمام 10 ثانية
-الجبهة
+الأمامية
 شعار "أنت غير متصل بالإنترنت".
 الأشرطة الحمراء و"استئناف" و"مواصلة المشاهدة"
 دائرة الرقابة الداخلية الأزرق
@@ -8419,7 +8419,7 @@ Yıldızlar
 تشفير الملفات
 اختر رمزًا
 خمسة
-الضوء (الموضوع)
+فاتح
 الرمز على · %@
 الرمز الحالي
 رمز المرور
@@ -8548,7 +8548,7 @@ Yıldızlar
 عالية الدقة: على
 عالية الدقة: إيقاف
 HLS: لا يوجد دفق
-التاريخ
+السجل
 غير متصل
 غير متصل · لا حاجة للاتصال
 غير متصل · مقاطع الفيديو التي تم تنزيلها
@@ -8774,7 +8774,7 @@ Shorties الجودة
 الخادم مشغول (HTTP %@)
 تمت مزامنة الجلسة وملفات تعريف الارتباط.
 انتهت صلاحية الجلسة - قم بتسجيل الدخول مرة أخرى في علامة التبويب "الحساب".
-الظلام (الموضوع)
+داكن
 الصوت معطل
 صوت الميكروفون
 صوت الميكروفون: تشغيل
@@ -8826,7 +8826,7 @@ HLS التنزيل غير ممكن على هذا الجهاز.
 التنزيلات أثناء التشغيل
 جارٍ التنزيل… %@
 تحميل
-تحميل حاليا
+تنزيل للمشاهدة دون اتصال
 التنزيل بلا اتصال (%@ص)
 تم التنزيل · %@
 عنوان URL للمصادقة غير صالح.
@@ -8898,7 +8898,7 @@ VPN خارجي
 تحقق عند الإطلاق
 شبكة Wi-Fi سريعة: تنزيل واحد فقط بأولوية منخفضة. اتصال ضعيف أو شبكة خلوية أو تحميل فيديو: متوقف مؤقتًا، ويتم استئنافه في نهاية التشغيل.
 صفر
-خلفي
+الخلفية
 حساب الوقت المتبقي...
 calcul'ette يتحقق من أن شبكة VPN خارجية نشطة (Mullvad، NordVPN، Proton VPN، Surfshark، ExpressVPN، CyberGhost، PIA، IVPN، Windscribe، WireGuard، OpenVPN...). يتم تشغيل الفحص في الخلفية بمجرد فتح التطبيق، حتى قبل إلغاء القفل؛ يظهر التنبيه مباشرة بعد فتح القفل. لا توجد رسالة إذا كان VPN متصلاً.
 القنوات
@@ -9048,7 +9048,7 @@ VPN 掉线时发出警报
 1分钟后
 5分钟后
 发生退出、错误或关闭应用程序后，下载会从停止处继续。
-后部
+后置
 停止录音
 停止摄像头录制
 停在视频末尾
@@ -9085,7 +9085,7 @@ VPN 掉线时发出警报
 允许在设置 › calcul'ette › 照片中添加照片。
 前进1分钟
 前进 10 秒
-正面
+前置
 “您已离线”横幅
 红条、“继续”和“继续观看”
 iOS 蓝色
@@ -9120,7 +9120,7 @@ iOS 蓝色
 文件加密
 选择代码
 五
-光（主题）
+浅色
 代码在 · %@
 当前代码
 密码
@@ -9167,7 +9167,7 @@ iOS 蓝色
 在最终视频中：%@
 重新上线
 在没有 Wi-Fi 的情况下下载前要求确认
-两个
+二
 离线可用
 离线可用 ✓
 离线可用
@@ -9249,7 +9249,7 @@ HTTP 错误%@
 高清：开
 高清：关闭
 HLS：无流
-历史
+历史记录
 离线
 离线·无需连接
 离线·您下载的视频
@@ -9475,7 +9475,7 @@ VPN 设置
 服务器繁忙（HTTP %@）
 会话和 cookie 已同步。
 会话已过期 — 在“帐户”选项卡中重新登录。
-黑暗（主题）
+深色
 声音关闭
 麦克风声音
 麦克风声音：开
@@ -9599,7 +9599,7 @@ VPN已断开·可离线观看视频
 启动时检查
 快速 Wi-Fi：仅以低优先级下载一次。连接弱、蜂窝网络或正在加载视频：暂停、播放结束时恢复。
 零
-后部
+后置
 计算剩余时间...
 calcul'ette 检查外部 VPN 是否处于活动状态（Mullvad、NordVPN、Proton VPN、Surfshark、ExpressVPN、CyberGhost、PIA、IVPN、Windscribe、WireGuard、OpenVPN...）。应用程序一打开，甚至在解锁之前，检查就会在后台运行；解锁后立即出现警报。如果连接了 VPN，则不会显示任何消息。
 渠道
@@ -9749,7 +9749,7 @@ VPN が切断された場合に警告する
 1分後
 5分後
 ドロップアウト、エラー、またはアプリの終了後、ダウンロードは停止したところから再開されます。
-リア
+背面
 録音を停止する
 カメラの録画を停止する
 動画の最後で停止
@@ -9786,7 +9786,7 @@ Face ID / Touch ID を許可する
 [設定] › calcul'ette › [写真] で写真の追加を許可します。
 1分進む
 10秒進む
-フロント
+前面
 「オフラインです」バナー
 赤いバー、「再開」と「視聴を続ける」
 iOS ブルー
@@ -9820,8 +9820,8 @@ iOS ブルー
 数字 %@
 ファイルの暗号化
 コードを選択してください
-5
-光（テーマ）
+五
+ライト
 コード · %@
 現在のコード
 パスコード
@@ -9868,7 +9868,7 @@ OK、これについてはあまり紹介しません。
 最後のビデオ: %@
 オンラインに戻る
 Wi-Fi なしでダウンロードする前に確認を求めます
-2
+二
 オフラインで利用可能
 オフラインでも利用可能 ✓
 オフラインで利用可能
@@ -9950,11 +9950,11 @@ HTTP エラー %@
 HD: オン
 HD: オフ
 HLS: ストリームなし
-歴史
+履歴
 オフライン
 オフライン - 接続は必要ありません
 オフライン · ダウンロードしたビデオ
-8
+八
 プレイリストIDが無効です。
 無効な資格情報です。
 ピクチャー・イン・ピクチャー (PiP)
@@ -10033,7 +10033,7 @@ IOSアプリスイッチャーに隠す
 パスワード
 乗算する
 何も変更しない
-ナイン
+九
 プレイリスト名
 いいえ
 サインインしていません
@@ -10108,7 +10108,7 @@ Shorties品質
 好みのビデオ品質
 ビデオを開始すると、オフライン ダウンロードでは再生が優先され、その後自動的に再開されます。
 事前にダウンロードしてデバイスに保存するビデオの最大量。大きいほど、低速接続時の中断が少なくなります。
-4
+四
 リフレッシュセッション
 リフレッシュ Shorties
 再生中に速度が遅くなる
@@ -10171,12 +10171,12 @@ VPN設定
 購読を解除する
 再度サインインしてください
 事前にダウンロードされたセグメント (最大 %@)
-セブン
+七
 サーバー: HTTP %@
 サーバーがビジー状態 (HTTP %@)
 セッションと Cookie が同期されました。
 セッションの有効期限が切れました - [アカウント] タブで再度サインインします。
-ダーク（テーマ）
+ダーク
 サウンドオフ
 マイクの音
 マイク音：オン
@@ -10216,7 +10216,7 @@ VPN設定
 すべて
 並べ替え: %@
 並べ替え順
-3
+三
 ビデオの残りの部分を事前にダウンロードします - 弱い接続に最適です
 このデバイスでは HLS をダウンロードできません。
 ダウンロードがキャンセルされました
@@ -10228,14 +10228,14 @@ VPN設定
 再生中のダウンロード
 ダウンロード中… %@
 ダウンロード
-オフラインでダウンロード
+オフライン用にダウンロード
 オフラインでダウンロード (%@p)
 ダウンロード済み · %@
 認証 URL が無効です。
 サインイン URL が無効です。
 お気に入りの URL が無効です。
 無効な URL
-1 つ
+一
 再生中は、優先度が低く、一度に 1 つのダウンロードのみが行われます。
 単一接続…
 デフォルトでは HD ビデオのみ
@@ -10300,7 +10300,7 @@ Wi-Fi に接続していません。 720p ビデオの重さは 150 ～ 300 MB �
 起動時にチェックする
 高速 Wi-Fi: 優先度の低い 1 つのダウンロードのみ。接続が弱い、携帯電話またはビデオの読み込み中: 一時停止され、再生の最後に再開されます。
 ゼロ
-後部
+背面
 残り時間を計算中…
 calcul'ette は、外部 VPN (Mullvad、NordVPN、Proton VPN、Surfshark、ExpressVPN、CyberGhost、PIA、IVPN、Windscribe、WireGuard、OpenVPN…) がアクティブであることを確認します。チェックは、ロックを解除する前であっても、アプリが開くとすぐにバックグラウンドで実行されます。ロックを解除した直後にアラートが表示されます。 VPN が接続されている場合はメッセージは表示されません。
 チャンネル
@@ -10521,8 +10521,8 @@ iOS 블루
 숫자 %@
 파일 암호화
 코드를 선택하세요
-5개
-빛(테마)
+오
+라이트
 코드: · %@
 현재 코드
 비밀번호
@@ -10569,7 +10569,7 @@ iOS 블루
 최종 동영상: %@
 온라인으로 돌아오다
 Wi-Fi 없이 다운로드하기 전에 확인을 요청합니다.
-2개
+이
 오프라인으로 이용 가능
 오프라인 사용 가능 ✓
 오프라인으로 이용 가능
@@ -10651,11 +10651,11 @@ HTTP 오류 %@
 HD: 켜짐
 HD: 꺼짐
 HLS: 스트림 없음
-역사
+기록
 오프라인
 오프라인 · 연결 필요 없음
 오프라인 · 다운로드한 동영상
-여덟
+팔
 재생목록 ID가 잘못되었습니다.
 자격 증명이 잘못되었습니다.
 PiP(화면 속 화면)
@@ -10734,7 +10734,7 @@ IOS 앱 전환기에서 숨기기
 비밀번호
 곱하기
 아무것도 바꾸지 마세요
-나인
+구
 재생목록 이름
 아니요
 로그인되지 않음
@@ -10809,7 +10809,7 @@ Shorties 품질
 선호하는 비디오 품질
 비디오를 시작하면 오프라인 다운로드가 재생에 우선순위를 부여한 후 자동으로 다시 시작됩니다.
 미리 다운로드하여 기기에 보관할 수 있는 최대 동영상 양입니다. 크기가 클수록 느린 연결로 인한 중단이 줄어듭니다.
-4개
+사
 세션 새로 고침
 새로고침 Shorties
 재생 중 속도가 느려짐
@@ -10872,12 +10872,12 @@ VPN 설정
 구독 취소
 다시 로그인
 사전 다운로드된 세그먼트(최대 %@개)
-세븐
+칠
 서버: HTTP %@
 서버 사용 중(HTTP %@)
 세션과 쿠키가 동기화되었습니다.
 세션이 만료되었습니다. 계정 탭에서 다시 로그인하세요.
-어두운(테마)
+다크
 소리 끄기
 마이크 소리
 마이크 소리: 켜짐
@@ -10917,7 +10917,7 @@ VPN 설정
 모두
 정렬: %@
 정렬 기준
-세
+삼
 나머지 비디오를 미리 다운로드합니다. 연결이 약한 경우에 적합합니다.
 이 기기에서는 HLS 다운로드가 불가능합니다.
 다운로드가 취소되었습니다.
@@ -10929,14 +10929,14 @@ VPN 설정
 재생 중 다운로드
 다운로드 중… %@
 다운로드
-오프라인으로 다운로드
+오프라인 저장
 오프라인으로 다운로드(%@p)
 다운로드됨 · %@
 인증 URL이 잘못되었습니다.
 로그인 URL이 잘못되었습니다.
 즐겨찾기 URL이 잘못되었습니다.
 잘못된 URL
-하나
+일
 재생 중에는 낮은 우선순위로 한 번에 하나만 다운로드할 수 있습니다.
 단일 연결…
 기본적으로 HD 비디오만
@@ -11000,8 +11000,8 @@ Wi-Fi를 사용할 수 없습니다. 720p 비디오의 무게는 대개 150~300M
 확인 중…
 출시 시 확인
 고속 Wi-Fi: 낮은 우선순위에서는 한 번만 다운로드됩니다. 약한 연결, 셀룰러 또는 비디오 로드 중: 일시 중지되고 재생이 끝나면 다시 시작됩니다.
-제로
-후방
+영
+후면
 남은 시간 계산 중…
 calcul'ette은 외부 VPN(Mullvad, NordVPN, Proton VPN, Surfshark, ExpressVPN, CyberGhost, PIA, IVPN, Windscribe, WireGuard, OpenVPN…)이 활성화되어 있는지 확인합니다. 잠금 해제 전이라도 앱이 열리자마자 백그라운드에서 확인이 실행됩니다. 잠금 해제 직후에 경고가 나타납니다. VPN이 연결되어 있으면 메시지가 표시되지 않습니다.
 채널
