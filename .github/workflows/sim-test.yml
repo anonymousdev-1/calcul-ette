@@ -6,6 +6,9 @@ on:
       devices:
         description: "Device name prefixes (comma separated)"
         default: "iPhone SE,iPhone 17 Pro Max,iPad mini,iPad Pro 13"
+      runner:
+        description: "macOS runner (macos-15, macos-26, macos-15-intel)"
+        default: "macos-15"
       scenario:
         description: "Scenario file in .github/sim/scenarios (empty = launch only)"
         default: "smoke.txt"
@@ -15,7 +18,7 @@ permissions:
 
 jobs:
   simulators:
-    runs-on: macos-26
+    runs-on: ${{ github.event.inputs.runner || 'macos-15' }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
