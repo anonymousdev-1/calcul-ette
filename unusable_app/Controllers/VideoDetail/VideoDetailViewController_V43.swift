@@ -1174,7 +1174,12 @@ final class VideoDetailViewController: UIViewController {
         case .some(.downloading):
             let p = entry?.progress ?? 0
             cfg.title = "Téléchargement… \(OfflineFormat.percent(p))"
-            cfg.subtitle = "Touchez pour mettre en pause"
+            // V43.2 : vitesse + temps restant
+            if let t = OfflineDownloadManager.shared.transferText(for: id) {
+                cfg.subtitle = "\(t) · touchez pour mettre en pause"
+            } else {
+                cfg.subtitle = "Touchez pour mettre en pause"
+            }
             cfg.image = UIImage(systemName: "pause.circle.fill")
             menuActions.append(cancelAction(id))
         case .some(.paused):

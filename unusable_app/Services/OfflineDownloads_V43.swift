@@ -201,6 +201,109 @@ final class PlaybackPositionStore {
     }
 }
 
+// MARK: - V43.2 : vitesse & temps restant
+
+/// Mesure la vitesse d'un téléchargement et estime le temps restant.
+/// Fenêtre glissante de 12 s + lissage, pour un affichage stable (pas de chiffres qui sautent).
+final class TransferRateTracker {
+    private var samples: [(t: TimeInterval, bytes: Int64, progress: Double)] = []
+    private let window: TimeInterval = 12
+    private var smoothedBPS: Double?
+    private var smoothedPPS: Double?
+    private var smoothedETA: Double?
+    private(set) var expectedBytes: Int64 = 0
+    private(set) var lastSampleAt: TimeInterval = 0
+    private(set) var lastBytes: Int64 = 0
+    private(set) var lastProgress: Double = 0
+
+    /// `bytes` = octets reçus au total (0 si inconnu), `progress` 0…1, `expected` = taille totale (0 si inconnue).
+    func add(bytes: Int64, progress: Double, expected: Int64) {
+        let now = ProcessInfo.processInfo.systemUptime
+        // Reprise après une pause / coupure, ou compteur remis à zéro → nouvelle mesure.
+        if let last = samples.last, now - last.t > 6 || bytes < last.bytes || progress + 0.0001 < last.progress {
+            reset()
+        }
+        if expected > 0 { expectedBytes = expected }
+        samples.append((now, bytes, progress))
+        samples.removeAll { now - $0.t > window }
+        lastSampleAt = now
+        lastBytes = bytes
+        lastProgress = progress
+        guard let first = samples.first, samples.count >= 2 else { return }
+        let span = now - first.t
+        guard span >= 1.5 else { return }
+        let bps = Double(bytes - first.bytes) / span
+        let pps = (progress - first.progress) / span
+        if bytes > 0, bps >= 0 { smoothedBPS = smoothedBPS.map { $0 * 0.7 + bps * 0.3 } ?? bps }
+        if pps >= 0 { smoothedPPS = smoothedPPS.map { $0 * 0.7 + pps * 0.3 } ?? pps }
+        if let eta = rawRemaining {
+            smoothedETA = smoothedETA.map { $0 * 0.75 + eta * 0.25 } ?? eta
+        }
+    }
+
+    func reset() {
+        samples.removeAll()
+        smoothedBPS = nil
+        smoothedPPS = nil
+        smoothedETA = nil
+    }
+
+    /// Aucune donnée depuis plusieurs secondes (réseau coupé, serveur lent…).
+    var isStalled: Bool {
+        lastSampleAt > 0 && ProcessInfo.processInfo.systemUptime - lastSampleAt > 5
+    }
+
+    var bytesPerSecond: Double? {
+        guard !isStalled, let b = smoothedBPS, b > 1 else { return nil }
+        return b
+    }
+
+    private var rawRemaining: Double? {
+        if expectedBytes > 0, lastBytes > 0, let b = smoothedBPS, b > 1 {
+            return Double(max(0, expectedBytes - lastBytes)) / b
+        }
+        if let p = smoothedPPS, p > 0.000_001 {
+            return max(0, 1 - lastProgress) / p
+        }
+        return nil
+    }
+
+    var secondsRemaining: Double? {
+        guard !isStalled, let eta = smoothedETA, eta.isFinite else { return nil }
+        return eta
+    }
+}
+
+extension OfflineFormat {
+    /// « 2,4 Mo/s », « 850 Ko/s ».
+    static func speed(_ bps: Double) -> String {
+        let kb = bps / 1024.0
+        if kb < 1000 { return String(format: "%.0f Ko/s", max(1, kb)) }
+        let mb = kb / 1024.0
+        if mb < 10 { return String(format: "%.1f Mo/s", mb).replacingOccurrences(of: ".", with: ",") }
+        return String(format: "%.0f Mo/s", mb)
+    }
+
+    /// « reste 45 s », « reste 3 min 20 s », « reste 14 min », « reste 1 h 05 ».
+    static func remaining(_ seconds: Double) -> String {
+        guard seconds.isFinite else { return "" }
+        let s = max(1, Int(seconds.rounded()))
+        if s < 60 {
+            let r = s < 10 ? s : (s / 5) * 5
+            return "reste \(max(1, r)) s"
+        }
+        if s < 600 {
+            let m = s / 60
+            let sec = ((s % 60) / 10) * 10
+            return sec == 0 ? "reste \(m) min" : "reste \(m) min \(sec) s"
+        }
+        if s < 3600 { return "reste \(Int((Double(s) / 60).rounded())) min" }
+        let h = s / 3600, m = (s % 3600) / 60
+        if h >= 24 { return "reste plus d'un jour" }
+        return String(format: "reste %d h %02d", h, m)
+    }
+}
+
 // MARK: - Modèle d'une vidéo hors ligne
 
 struct OfflineVideo: Codable, Identifiable {
@@ -273,6 +376,10 @@ final class OfflineDownloadManager: NSObject {
     /// Lien à redemander (expiré).
     private var forceResolveIDs = Set<String>()
     private var lastBytesWritten: [String: Int64] = [:]
+    // V43.2 : vitesse & temps restant par téléchargement
+    private var rateTrackers: [String: TransferRateTracker] = [:]
+    private var lastHLSBytes: [String: Int64] = [:]
+    private var rateTimer: Timer?
     private var killedIDs = Set<String>()
     static let maxAutoRetries = 12
 
@@ -325,6 +432,78 @@ final class OfflineDownloadManager: NSObject {
         nc.addObserver(self, selector: #selector(onForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
 
         restoreTasks()
+    }
+
+    // MARK: V43.2 — vitesse & temps restant
+
+    /// Vitesse actuelle (octets/s) d'un téléchargement, nil si inconnue ou à l'arrêt.
+    func speed(for id: String) -> Double? {
+        rateTrackers[id]?.bytesPerSecond
+    }
+
+    /// Temps restant estimé (secondes), nil tant que l'estimation n'est pas fiable.
+    func timeRemaining(for id: String) -> Double? {
+        rateTrackers[id]?.secondsRemaining
+    }
+
+    /// Texte prêt à afficher : « 2,4 Mo/s · reste 3 min 20 s », « Calcul du temps restant… »,
+    /// « En attente de données… ». nil si le téléchargement n'est pas en cours.
+    func transferText(for id: String) -> String? {
+        guard let e = entry(for: id), e.state == .downloading else { return nil }
+        if let note = e.note, !note.isEmpty, heldIDs.contains(id) { return nil }
+        guard let t = rateTrackers[id] else { return "Calcul du temps restant…" }
+        if t.isStalled { return "En attente de données…" }
+        var parts: [String] = []
+        if let b = t.bytesPerSecond { parts.append(OfflineFormat.speed(b)) }
+        if let r = t.secondsRemaining { parts.append(OfflineFormat.remaining(r)) }
+        if parts.isEmpty { return "Calcul du temps restant…" }
+        if t.bytesPerSecond != nil, t.secondsRemaining == nil { parts.append("calcul du temps restant…") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Temps restant de tous les téléchargements en cours (le plus long), pour l'en-tête.
+    var overallTransferText: String? {
+        let ids = entries.filter { $0.state == .downloading }.map { $0.id }
+        guard !ids.isEmpty else { return nil }
+        let speeds = ids.compactMap { rateTrackers[$0]?.bytesPerSecond }
+        let etas = ids.compactMap { rateTrackers[$0]?.secondsRemaining }
+        var parts: [String] = []
+        if !speeds.isEmpty { parts.append(OfflineFormat.speed(speeds.reduce(0, +))) }
+        if let m = etas.max(), etas.count == ids.count { parts.append(OfflineFormat.remaining(m)) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    fileprivate func recordTransfer(_ id: String, bytes: Int64, progress: Double, expected: Int64) {
+        let t = rateTrackers[id] ?? TransferRateTracker()
+        rateTrackers[id] = t
+        t.add(bytes: bytes, progress: progress, expected: expected)
+        ensureRateTimer()
+    }
+
+    fileprivate func clearTransfer(_ id: String) {
+        rateTrackers.removeValue(forKey: id)
+        lastHLSBytes.removeValue(forKey: id)
+    }
+
+    /// Rafraîchit l'affichage chaque seconde pendant les téléchargements (vitesse, temps restant,
+    /// « En attente de données » quand plus rien n'arrive).
+    private func ensureRateTimer() {
+        guard rateTimer == nil else { return }
+        let t = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            let downloading = self.entries.filter { $0.state == .downloading }.map { $0.id }
+            for id in self.rateTrackers.keys where !downloading.contains(id) { self.clearTransfer(id) }
+            guard !downloading.isEmpty, UIApplication.shared.applicationState != .background else {
+                if downloading.isEmpty {
+                    self.rateTimer?.invalidate()
+                    self.rateTimer = nil
+                }
+                return
+            }
+            for id in downloading { self.notify(id) }
+        }
+        RunLoop.main.add(t, forMode: .common)
+        rateTimer = t
     }
 
     // MARK: Lecture de l'état
@@ -438,6 +617,7 @@ final class OfflineDownloadManager: NSObject {
         cancelRetry(id)
         heldIDs.remove(id)
         if let t = tasks[id], t.state == .running { t.suspend() }
+        clearTransfer(id)
         update(id) {
             $0.state = .paused
             $0.note = nil
@@ -489,6 +669,7 @@ final class OfflineDownloadManager: NSObject {
     func delete(_ id: String) {
         cancelRetry(id)
         heldIDs.remove(id)
+        clearTransfer(id)
         cancelTask(id)
         if let e = entry(for: id) { removeFiles(for: e) }
         try? FileManager.default.removeItem(at: thumbnailURL(for: id))
@@ -824,7 +1005,17 @@ extension OfflineDownloadManager: AVAssetDownloadDelegate, URLSessionDownloadDel
             let s = v.timeRangeValue.duration.seconds
             return acc + (s.isFinite ? s : 0)
         }
-        setProgress(id, loaded / expected)
+        let fraction = loaded / expected
+        setProgress(id, fraction)
+        // V43.2 : octets reçus (si iOS les fournit) → vitesse ; sinon estimation via la progression.
+        let received = assetDownloadTask.countOfBytesReceived
+        if received > 0 {
+            let prev = lastHLSBytes[id] ?? received
+            if received > prev { DownloadThroughput.shared.add(received - prev) }
+            lastHLSBytes[id] = received
+        }
+        // Taille totale inconnue en HLS : temps restant estimé à partir du rythme de progression.
+        recordTransfer(id, bytes: max(0, received), progress: fraction, expected: 0)
     }
 
     func urlSession(_ session: URLSession,
@@ -841,8 +1032,10 @@ extension OfflineDownloadManager: AVAssetDownloadDelegate, URLSessionDownloadDel
                     totalBytesExpectedToWrite: Int64) {
         guard let id = downloadTask.taskDescription else { return }
         DownloadThroughput.shared.add(bytesWritten)
+        let p = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
+        recordTransfer(id, bytes: totalBytesWritten, progress: p, expected: max(0, totalBytesExpectedToWrite))
         guard totalBytesExpectedToWrite > 0 else { return }
-        setProgress(id, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
+        setProgress(id, p)
     }
 
     func urlSession(_ session: URLSession,

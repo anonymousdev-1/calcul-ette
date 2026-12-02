@@ -495,7 +495,7 @@ private final class OfflineVideoCell: UITableViewCell {
         titleLabel.numberOfLines = 2
         metaLabel.font = .systemFont(ofSize: 12)
         metaLabel.textColor = .secondaryLabel
-        metaLabel.numberOfLines = 1
+        metaLabel.numberOfLines = 2
         progress.progressTintColor = ThemeManager.shared.accentColor
 
         statusIcon.translatesAutoresizingMaskIntoConstraints = false
@@ -590,6 +590,8 @@ private final class OfflineVideoCell: UITableViewCell {
         case .downloading:
             meta.append("\(OfflineFormat.percent(e.progress)) · \(e.qualityLabel)")
             if let note = e.note, !note.isEmpty { meta.append(note) }
+            // V43.2 : vitesse + temps restant
+            if let t = OfflineDownloadManager.shared.transferText(for: e.id) { meta.append(t) }
             progress.isHidden = false
             progress.setProgress(Float(e.progress), animated: true)
             progress.progressTintColor = accent
