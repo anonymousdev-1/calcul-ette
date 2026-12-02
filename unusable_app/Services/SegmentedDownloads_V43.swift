@@ -20,8 +20,10 @@
 //       Erreur sur un morceau : seul ce morceau est retenté (attente 0,5 s·2ⁿ, max 30 s).
 //       Lien expiré (403/404/410) : nouveau lien demandé, les morceaux déjà reçus sont gardés
 //       si le fichier a la même taille.
-//    5. Quand tous les morceaux sont là, ils sont assemblés dans l'ordre (le disque n'a
-//       besoin que d'un morceau de marge : chaque morceau est supprimé dès qu'il est copié).
+//    5. Chaque morceau est CHIFFRÉ dès sa réception (AES-256-GCM, `MediaVault`) : aucune
+//       vidéo complète en clair n'existe jamais sur le disque. Quand tous les morceaux sont
+//       là, le fichier final = en-tête + morceaux chiffrés mis bout à bout (pas de
+//       re-chiffrement ; marge disque = un seul morceau, supprimé dès qu'il est copié).
 //
 //  Le HLS (`.m3u8`) reste géré par `AVAssetDownloadTask` (Apple ne permet pas de le
 //  paralléliser dans une session d'arrière-plan) ; le choix du flux privilégie déjà le MP4.
@@ -172,7 +174,10 @@ final class SegmentedTransfer: OfflineTransferHandle {
         // Au moins un morceau par connexion (morceaux d'au moins 2 Mo).
         let byConnections = min(max(1, connections), Int(max(1, total / (2 * 1024 * 1024))))
         count = max(1, max(count, byConnections))
-        let size = (total + Int64(count) - 1) / Int64(count)
+        // Taille multiple d'un bloc chiffré : chaque morceau se chiffre indépendamment.
+        let block = Int64(MediaVault.blockSize)
+        let raw = (total + Int64(count) - 1) / Int64(count)
+        let size = max(block, ((raw + block - 1) / block) * block)
         var out: [OfflineSegment] = []
         var start: Int64 = 0
         var i = 0
@@ -217,8 +222,25 @@ final class SegmentedTransfer: OfflineTransferHandle {
             guard s.done else { return s }
             var c = s
             let size = (try? FileManager.default.attributesOfItem(atPath: partURL(in: dir, index: s.index).path)[.size] as? NSNumber)?.int64Value ?? -1
-            if size != s.length { c.done = false }
+            if size != MediaVault.rawSize(plain: s.length) { c.done = false }
             return c
+        }
+    }
+
+    /// Chiffre un morceau reçu (fichier temporaire de la session) vers `<index>.part`.
+    @discardableResult
+    static func storeEncryptedPart(from location: URL, segment s: OfflineSegment, in dir: URL) -> Bool {
+        let size = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber)?.int64Value ?? -1
+        guard size == s.length else { return false }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = partURL(in: dir, index: s.index)
+        do {
+            try MediaVault.encryptRaw(from: location, to: dest, firstBlock: s.start / Int64(MediaVault.blockSize))
+            try? FileManager.default.removeItem(at: location)
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: dest)
+            return false
         }
     }
 
@@ -390,14 +412,9 @@ final class SegmentedTransfer: OfflineTransferHandle {
             return
         }
         guard status == 206 || status == 200 else { return }
-        let size = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber)?.int64Value ?? -1
-        guard size == seg.length else { return }
-        let dest = Self.partURL(in: partsDir, index: index)
-        try? FileManager.default.removeItem(at: dest)
-        do {
-            try FileManager.default.moveItem(at: location, to: dest)
+        if Self.storeEncryptedPart(from: location, segment: seg, in: partsDir) {
             receivedPending.insert(index)
-        } catch {}
+        }
     }
 
     func chunkDidComplete(index: Int, task: URLSessionTask, error: NSError?) {
@@ -516,13 +533,14 @@ final class SegmentedTransfer: OfflineTransferHandle {
             var missing: [Int] = []
             for s in parts {
                 let size = (try? fm.attributesOfItem(atPath: SegmentedTransfer.partURL(in: dir, index: s.index).path)[.size] as? NSNumber)?.int64Value ?? -1
-                if size != s.length { missing.append(s.index) }
+                if size != MediaVault.rawSize(plain: s.length) { missing.append(s.index) }
             }
             var ok = missing.isEmpty
             if ok {
                 try? fm.removeItem(at: dest)
-                ok = fm.createFile(atPath: dest.path, contents: nil)
+                ok = fm.createFile(atPath: dest.path, contents: MediaVault.header(kind: .mp4, plainSize: total))
                 if ok, let out = try? FileHandle(forWritingTo: dest) {
+                    _ = try? out.seekToEnd()   // après l'en-tête du coffre
                     let block = 4 * 1024 * 1024
                     outer: for s in parts {
                         let p = SegmentedTransfer.partURL(in: dir, index: s.index)
@@ -544,7 +562,7 @@ final class SegmentedTransfer: OfflineTransferHandle {
                     ok = false
                 }
                 let finalSize = (try? fm.attributesOfItem(atPath: dest.path)[.size] as? NSNumber)?.int64Value ?? -1
-                if finalSize != total { ok = false }
+                if finalSize != MediaVault.fileSize(plain: total) { ok = false }
             }
             DispatchQueue.main.async {
                 defer {

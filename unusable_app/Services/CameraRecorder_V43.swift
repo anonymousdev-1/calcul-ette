@@ -297,13 +297,19 @@ final class CameraRecordingStore {
         try? dir.setResourceValues(values)
         load()
         CameraRecordingStore.purgeTemporaryExports()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.secureStoredFiles() }
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            self?.reloadIfLocked()
+            self?.secureStoredFiles()
+        }
     }
 
     /// Supprime les exports temporaires (partage / Photos) laissés par une session précédente.
     static func purgeTemporaryExports() {
         let tmp = FileManager.default.temporaryDirectory
         let files = (try? FileManager.default.contentsOfDirectory(at: tmp, includingPropertiesForKeys: nil)) ?? []
-        for f in files where f.lastPathComponent.hasPrefix("calculette_") && f.pathExtension == "mp4" {
+        for f in files where f.lastPathComponent.hasPrefix("calculette_") && ["mp4", "mov"].contains(f.pathExtension) {
             try? FileManager.default.removeItem(at: f)
         }
     }
@@ -324,9 +330,20 @@ final class CameraRecordingStore {
         try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
     }
 
+    /// Index illisible pour l'instant (iPhone pas encore déverrouillé) : ne pas l'écraser.
+    private var indexLocked = false
+    private var securing = false
+    private var secureFailed = Set<String>()
+    private let vaultQueue = DispatchQueue(label: "calculette.recordings.vault", qos: .utility)
+
     private func load() {
-        guard let data = try? Data(contentsOf: indexURL),
-              let list = try? JSONDecoder().decode([CameraRecording].self, from: data) else { return }
+        guard FileManager.default.fileExists(atPath: indexURL.path) else { return }
+        guard let data = MediaVault.readSmallFile(indexURL),
+              let list = try? JSONDecoder().decode([CameraRecording].self, from: data) else {
+            indexLocked = true
+            return
+        }
+        indexLocked = false
         // Ne garder que les enregistrements dont au moins un fichier existe encore
         recordings = list.compactMap { r in
             var r = r
@@ -335,9 +352,21 @@ final class CameraRecordingStore {
         }
     }
 
+    /// Relit l'index s'il était verrouillé (appelé au retour au premier plan).
+    func reloadIfLocked() {
+        guard indexLocked else { return }
+        load()
+        if !indexLocked {
+            DispatchQueue.main.async { NotificationCenter.default.post(name: .didUpdateCameraRecordings, object: nil) }
+        }
+    }
+
     private func persist() {
+        guard !indexLocked else { return }
         if let data = try? JSONEncoder().encode(recordings) {
-            try? data.write(to: indexURL, options: [.atomic, .completeFileProtectionUnlessOpen])
+            // V43.3 : index chiffré (titres, vidéos d'origine…)
+            let out = MediaVault.seal(data) ?? data
+            try? out.write(to: indexURL, options: [.atomic, .completeFileProtectionUnlessOpen])
         }
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .didUpdateCameraRecordings, object: nil)
@@ -347,7 +376,63 @@ final class CameraRecordingStore {
     func fileURL(_ name: String) -> URL { directory.appendingPathComponent(name) }
 
     func makeFileURL(id: String, tag: String) -> URL {
-        fileURL("\(id)_\(tag).mov")
+        // Nom neutre pendant la capture ; chiffré dès la fin de l'enregistrement.
+        fileURL("\(MediaVault.opaqueName(for: "\(id)_\(tag)", tag: "cap")).mov")
+    }
+
+    // MARK: V43.3 — coffre chiffré
+
+    /// Chiffre (en arrière-plan, un fichier à la fois) les enregistrements encore en clair.
+    func secureStoredFiles() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.secureStoredFiles() }
+            return
+        }
+        guard !securing, !indexLocked, MediaVault.isAvailable else { return }
+        if let raw = try? Data(contentsOf: indexURL), !MediaVault.isSealed(raw) { persist() }
+        var target: (rid: String, name: String)?
+        outer: for r in recordings {
+            for f in r.files where !secureFailed.contains(f) {
+                let u = fileURL(f)
+                if FileManager.default.fileExists(atPath: u.path), !MediaVault.isVaultFile(u) {
+                    target = (r.id, f)
+                    break outer
+                }
+            }
+        }
+        guard let t = target else { return }
+        let src = fileURL(t.name)
+        let newName = MediaVault.opaqueName(for: t.name, tag: "rec") + ".dat"
+        let dest = fileURL(newName)
+        if CameraRecordingStore.freeDiskBytes() < CameraRecordingStore.fileSize(src) + 50 * 1024 * 1024 { return }
+        securing = true
+        var bg = UIBackgroundTaskIdentifier.invalid
+        bg = UIApplication.shared.beginBackgroundTask(withName: "vault-rec") {
+            UIApplication.shared.endBackgroundTask(bg)
+            bg = .invalid
+        }
+        vaultQueue.async { [weak self] in
+            let ok = (try? MediaVault.encryptFile(from: src, to: dest, kind: .mov)) != nil
+            DispatchQueue.main.async {
+                defer { if bg != .invalid { UIApplication.shared.endBackgroundTask(bg); bg = .invalid } }
+                guard let self = self else { return }
+                self.securing = false
+                if ok, let i = self.recordings.firstIndex(where: { $0.id == t.rid }),
+                   let j = self.recordings[i].files.firstIndex(of: t.name) {
+                    CameraRecordingStore.protectCompletely(dest)
+                    self.recordings[i].files[j] = newName
+                    self.recordings[i].bytes = self.recordings[i].files.reduce(Int64(0)) {
+                        $0 + CameraRecordingStore.fileSize(self.fileURL($1))
+                    }
+                    self.persist()
+                    try? FileManager.default.removeItem(at: src)
+                } else {
+                    try? FileManager.default.removeItem(at: dest)
+                    if !ok { self.secureFailed.insert(t.name) }
+                }
+                self.secureStoredFiles()
+            }
+        }
     }
 
     func urls(for r: CameraRecording) -> [URL] { r.files.map { fileURL($0) } }
@@ -357,6 +442,7 @@ final class CameraRecordingStore {
     func add(_ r: CameraRecording) {
         recordings.insert(r, at: 0)
         persist()
+        secureStoredFiles()
     }
 
     func rename(id: String, to title: String?) {
@@ -405,7 +491,7 @@ final class CameraRecordingStore {
         }
         guard let url = urls(for: r).first else { completion(nil); return }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            let gen = AVAssetImageGenerator(asset: VaultPlayback.asset(for: url))
             gen.appliesPreferredTrackTransform = true
             gen.maximumSize = CGSize(width: 320, height: 320)
             let t = CMTime(seconds: min(0.5, max(0, r.duration / 2)), preferredTimescale: 600)
@@ -1429,9 +1515,55 @@ final class CameraFrameRenderer {
 // MARK: - Lecture / export « deux caméras »
 
 enum RecordingComposer {
-    /// Asset prêt à lire. Deux caméras → composition arrière plein écran + avant en incrustation.
-    static func composition(for r: CameraRecording) -> (asset: AVAsset, video: AVVideoComposition?)? {
+    struct Prepared {
+        let asset: AVAsset
+        let video: AVVideoComposition?
+        /// Copies déchiffrées temporaires à supprimer après usage.
+        let temps: [URL]
+    }
+
+    /// Copies lisibles par AVFoundation (fichiers chiffrés → copie temporaire déchiffrée).
+    private static func plainFiles(for r: CameraRecording) -> (urls: [URL], temps: [URL]) {
+        var urls: [URL] = []
+        var temps: [URL] = []
+        for u in CameraRecordingStore.shared.urls(for: r) {
+            if MediaVault.isVaultFile(u) {
+                guard let t = try? MediaVault.decryptToTemporary(u, name: "tmp_" + String(UUID().uuidString.prefix(8))) else { continue }
+                CameraRecordingStore.protectCompletely(t)
+                urls.append(t)
+                temps.append(t)
+            } else {
+                urls.append(u)
+            }
+        }
+        return (urls, temps)
+    }
+
+    static func removeTemps(_ temps: [URL]) {
+        for t in temps { try? FileManager.default.removeItem(at: t) }
+    }
+
+    /// V43.3 : prépare la lecture. Une caméra → déchiffrement à la volée (rien en clair sur
+    /// le disque). Deux caméras → copies temporaires déchiffrées (supprimées à la fermeture).
+    static func prepare(for r: CameraRecording, completion: @escaping (Prepared?) -> Void) {
         let urls = CameraRecordingStore.shared.urls(for: r)
+        guard let first = urls.first else { completion(nil); return }
+        if urls.count < 2 {
+            completion(Prepared(asset: VaultPlayback.asset(for: first), video: nil, temps: []))
+            return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let plain = plainFiles(for: r)
+            let c = composition(urls: plain.urls)
+            DispatchQueue.main.async {
+                guard let c = c else { removeTemps(plain.temps); completion(nil); return }
+                completion(Prepared(asset: c.asset, video: c.video, temps: plain.temps))
+            }
+        }
+    }
+
+    /// Asset prêt à lire. Deux caméras → composition arrière plein écran + avant en incrustation.
+    static func composition(urls: [URL]) -> (asset: AVAsset, video: AVVideoComposition?)? {
         guard let first = urls.first else { return nil }
         let main = AVURLAsset(url: first)
         guard urls.count >= 2 else { return (main, nil) }
@@ -1488,29 +1620,53 @@ enum RecordingComposer {
         FileManager.default.temporaryDirectory.appendingPathComponent("calculette_\(r.id).mp4")
     }
 
-    /// Fichier unique partageable : le fichier d'origine (1 caméra) ou un export combiné (2 caméras).
+    /// Fichier unique partageable (copie temporaire en clair, à supprimer par l'appelant) :
+    /// le fichier d'origine déchiffré (1 caméra) ou un export combiné (2 caméras).
     static func exportableURL(for r: CameraRecording, completion: @escaping (URL?) -> Void) {
-        let urls = CameraRecordingStore.shared.urls(for: r)
-        guard urls.count >= 2, let c = composition(for: r), let vc = c.video else {
-            completion(urls.first)
-            return
-        }
         let out = exportCacheURL(for: r)
         if FileManager.default.fileExists(atPath: out.path) {
             completion(out)
             return
         }
-        guard let ex = AVAssetExportSession(asset: c.asset, presetName: AVAssetExportPresetHighestQuality) else {
-            completion(urls.first)
-            return
-        }
-        ex.outputURL = out
-        ex.outputFileType = .mp4
-        ex.videoComposition = vc
-        ex.shouldOptimizeForNetworkUse = true
-        ex.exportAsynchronously {
-            let ok = ex.status == .completed
-            DispatchQueue.main.async { completion(ok ? out : urls.first) }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let plain = plainFiles(for: r)
+            let finishSingle: () -> Void = {
+                // Une caméra (ou assemblage impossible) : on partage la première vidéo.
+                guard let first = plain.urls.first else {
+                    DispatchQueue.main.async { completion(nil) }
+                    return
+                }
+                if plain.temps.contains(first) {
+                    removeTemps(plain.temps.filter { $0 != first })
+                    DispatchQueue.main.async { completion(first) }
+                } else {
+                    // Ancien fichier pas encore chiffré : copie temporaire pour ne jamais exposer l'original.
+                    let copy = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("calculette_\(r.id).\(first.pathExtension.isEmpty ? "mov" : first.pathExtension)")
+                    try? FileManager.default.removeItem(at: copy)
+                    let ok = (try? FileManager.default.copyItem(at: first, to: copy)) != nil
+                    removeTemps(plain.temps)
+                    DispatchQueue.main.async { completion(ok ? copy : nil) }
+                }
+            }
+            guard plain.urls.count >= 2, let c = composition(urls: plain.urls), let vc = c.video,
+                  let ex = AVAssetExportSession(asset: c.asset, presetName: AVAssetExportPresetHighestQuality) else {
+                finishSingle()
+                return
+            }
+            ex.outputURL = out
+            ex.outputFileType = .mp4
+            ex.videoComposition = vc
+            ex.shouldOptimizeForNetworkUse = true
+            ex.exportAsynchronously {
+                if ex.status == .completed {
+                    removeTemps(plain.temps)
+                    DispatchQueue.main.async { completion(out) }
+                } else {
+                    try? FileManager.default.removeItem(at: out)
+                    finishSingle()
+                }
+            }
         }
     }
 }

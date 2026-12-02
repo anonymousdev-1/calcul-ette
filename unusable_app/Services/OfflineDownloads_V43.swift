@@ -445,6 +445,8 @@ final class OfflineDownloadManager: NSObject {
         nc.addObserver(self, selector: #selector(onWillBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
 
         restoreTasks()
+        // V43.3 : chiffre ce qui est encore en clair (anciennes versions)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.secureStoredFiles() }
     }
 
     // MARK: V43.2 — vitesse & temps restant
@@ -558,12 +560,23 @@ final class OfflineDownloadManager: NSObject {
         return parts.joined(separator: " · ")
     }
 
+    /// V43.3 : miniature chiffrée, nom opaque.
     func thumbnailURL(for id: String) -> URL {
+        baseDirectory.appendingPathComponent("thumbs/\(MediaVault.opaqueName(for: id, tag: "thumb")).dat")
+    }
+
+    private func legacyThumbnailURL(for id: String) -> URL {
         baseDirectory.appendingPathComponent("thumbs/\(Self.safe(id)).jpg")
     }
 
     func localThumbnail(for id: String) -> UIImage? {
-        UIImage(contentsOfFile: thumbnailURL(for: id).path)
+        if let d = MediaVault.readSmallFile(thumbnailURL(for: id)), let img = UIImage(data: d) { return img }
+        return UIImage(contentsOfFile: legacyThumbnailURL(for: id).path)
+    }
+
+    /// V43.3 : fichier vidéo chiffré (AES-256-GCM), nom opaque, sans extension parlante.
+    func encryptedVideoURL(for id: String) -> URL {
+        baseDirectory.appendingPathComponent("videos/\(MediaVault.opaqueName(for: id, tag: "video")).dat")
     }
 
     // MARK: Actions
@@ -689,6 +702,7 @@ final class OfflineDownloadManager: NSObject {
         cancelTask(id)
         if let e = entry(for: id) { removeFiles(for: e) }
         try? FileManager.default.removeItem(at: thumbnailURL(for: id))
+        try? FileManager.default.removeItem(at: legacyThumbnailURL(for: id))
         entries.removeAll { $0.id == id }
         persist()
         notify(id)
@@ -809,7 +823,7 @@ final class OfflineDownloadManager: NSObject {
     // MARK: V43.3 — multi-connexions
 
     func partsDirectory(for id: String) -> URL {
-        baseDirectory.appendingPathComponent("parts/\(Self.safe(id))", isDirectory: true)
+        baseDirectory.appendingPathComponent("parts/\(MediaVault.opaqueName(for: id, tag: "parts"))", isDirectory: true)
     }
 
     private func startSegmented(id: String, url: URL, referer: String, total: Int64) {
@@ -837,7 +851,7 @@ final class OfflineDownloadManager: NSObject {
         }
         let t = SegmentedTransfer(id: id, generation: finalGen, url: url, referer: referer, total: total,
                                   segments: finalSegs, session: fileSession, partsDir: dir,
-                                  destination: baseDirectory.appendingPathComponent("videos/\(Self.safe(id)).mp4"))
+                                  destination: encryptedVideoURL(for: id))
         t.delegate = self
         t.maxParallel = conns
         tasks[id] = t
@@ -853,13 +867,8 @@ final class OfflineDownloadManager: NSObject {
               segs.indices.contains(index), !segs[index].done else { return }
         let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 206 else { return }
-        let size = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber)?.int64Value ?? -1
-        guard size == segs[index].length else { return }
         let dir = partsDirectory(for: id)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let dest = SegmentedTransfer.partURL(in: dir, index: index)
-        try? FileManager.default.removeItem(at: dest)
-        guard (try? FileManager.default.moveItem(at: location, to: dest)) != nil else { return }
+        guard SegmentedTransfer.storeEncryptedPart(from: location, segment: segs[index], in: dir) else { return }
         segs[index].done = true
         let doneBytes = segs.filter { $0.done }.reduce(Int64(0)) { $0 + $1.length }
         let total = max(1, e.totalSize ?? 1)
@@ -887,11 +896,11 @@ final class OfflineDownloadManager: NSObject {
 
     private func beginHLS(id: String, title: String, url: URL, referer: String) {
         let asset = AVURLAsset(url: url, options: assetOptions(referer: referer))
-        let artwork = try? Data(contentsOf: thumbnailURL(for: id))
+        // V43.3 : aucun titre ni miniature visibles dans Réglages › Stockage iPhone.
         guard let task = assetSession.makeAssetDownloadTask(
             asset: asset,
-            assetTitle: String(title.prefix(80)),
-            assetArtworkData: artwork,
+            assetTitle: Self.neutralAssetTitle(id),
+            assetArtworkData: nil,
             options: [AVAssetDownloadTaskMinimumRequiredMediaBitrateKey: 0]
         ) else {
             fail(id, message: "Téléchargement HLS impossible sur cet appareil.")
@@ -960,7 +969,7 @@ final class OfflineDownloadManager: NSObject {
                 let t = SegmentedTransfer(id: id, generation: gen, url: url, referer: e.referer ?? "https://fr.pornhub.com/",
                                           total: total, segments: SegmentedTransfer.validated(segs, in: dir),
                                           session: self.fileSession, partsDir: dir,
-                                          destination: self.baseDirectory.appendingPathComponent("videos/\(Self.safe(id)).mp4"))
+                                          destination: self.encryptedVideoURL(for: id))
                 t.delegate = self
                 t.maxParallel = AppSettings.shared.downloadConnections
                 for (i, dt) in list { t.adopt(dt, index: i) }
@@ -1037,6 +1046,17 @@ final class OfflineDownloadManager: NSObject {
         cancelRetry(id)
         partialAttemptIDs.remove(id)
         try? FileManager.default.removeItem(at: resumeDataURL(for: id))
+        var location = location
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: location.path, isDirectory: &isDir), isDir.boolValue {
+            // HLS (.movpkg) : rangé sous un nom opaque dans le dossier de l'app.
+            let dest = baseDirectory.appendingPathComponent("videos/\(MediaVault.opaqueName(for: id, tag: "pkg")).movpkg")
+            if location.standardizedFileURL.path != dest.standardizedFileURL.path {
+                try? FileManager.default.removeItem(at: dest)
+                if (try? FileManager.default.moveItem(at: location, to: dest)) != nil { location = dest }
+            }
+        }
+        Self.protect(location)
         let rel = Self.relativeToHome(location)
         let size = Self.allocatedSize(of: location)
         update(id) {
@@ -1057,6 +1077,7 @@ final class OfflineDownloadManager: NSObject {
         try? FileManager.default.removeItem(at: partsDirectory(for: id))
         noSegmentIDs.remove(id)
         reconcile()
+        secureStoredFiles()
         if let e = entry(for: id) {
             DispatchQueue.main.async {
                 TopBannerCenter.shared.show(
@@ -1088,7 +1109,7 @@ final class OfflineDownloadManager: NSObject {
         req.setValue(NativeMediaResourceLoader.defaultUserAgent, forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { data, _, _ in
             guard let data = data, UIImage(data: data) != nil else { return }
-            try? data.write(to: dest, options: .atomic)
+            MediaVault.writeSmallFile(data, to: dest)
             DispatchQueue.main.async { [weak self] in self?.notify(video.videoID) }
         }.resume()
     }
@@ -1097,15 +1118,117 @@ final class OfflineDownloadManager: NSObject {
         NotificationCenter.default.post(name: .didUpdateOfflineDownloads, object: id)
     }
 
+    /// Liste illisible pour l'instant (iPhone pas encore déverrouillé depuis le démarrage) :
+    /// on n'écrase surtout pas le fichier.
+    private var storeLocked = false
+
     private func load() {
-        guard let data = try? Data(contentsOf: storeURL),
-              let decoded = try? JSONDecoder().decode([OfflineVideo].self, from: data) else { return }
+        guard FileManager.default.fileExists(atPath: storeURL.path) else { storeLocked = false; return }
+        guard let data = MediaVault.readSmallFile(storeURL),
+              let decoded = try? JSONDecoder().decode([OfflineVideo].self, from: data) else {
+            storeLocked = true
+            return
+        }
+        storeLocked = false
         entries = decoded
     }
 
     private func persist() {
-        guard let data = try? JSONEncoder().encode(entries) else { return }
-        try? data.write(to: storeURL, options: .atomic)
+        guard !storeLocked, let data = try? JSONEncoder().encode(entries) else { return }
+        // V43.3 : la liste (titres, liens…) est chiffrée elle aussi.
+        MediaVault.writeSmallFile(data, to: storeURL)
+    }
+
+    private static func neutralAssetTitle(_ id: String) -> String {
+        "Données \(MediaVault.opaqueName(for: id, tag: "asset").prefix(6))"
+    }
+
+    // MARK: V43.3 — coffre chiffré
+
+    private var securing = false
+    private var secureFailedIDs = Set<String>()
+    private let vaultQueue = DispatchQueue(label: "calculette.offline.vault", qos: .utility)
+
+    private static func protect(_ url: URL) {
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUnlessOpen],
+                                               ofItemAtPath: url.path)
+    }
+
+    private func needsEncryption(_ e: OfflineVideo) -> Bool {
+        guard e.state == .completed, !secureFailedIDs.contains(e.id), let url = e.localURL else { return false }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else { return false }
+        return !MediaVault.isVaultFile(url)
+    }
+
+    /// Chiffre (un par un, en arrière-plan) les vidéos encore en clair : anciennes versions
+    /// ou téléchargement en une seule connexion qui vient de se terminer. La vidéo reste
+    /// lisible pendant l'opération ; le fichier en clair est supprimé juste après.
+    func secureStoredFiles() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in self?.secureStoredFiles() }
+            return
+        }
+        guard !securing, !storeLocked, MediaVault.isAvailable else { return }
+        let fm = FileManager.default
+        var changed = false
+
+        // 1) Persistance chiffrée (si la liste date d'avant la V43.3)
+        if let raw = try? Data(contentsOf: storeURL), !MediaVault.isSealed(raw) { changed = true }
+
+        // 2) Miniatures + paquets HLS : noms opaques
+        for i in entries.indices {
+            let id = entries[i].id
+            let legacy = legacyThumbnailURL(for: id)
+            if let d = try? Data(contentsOf: legacy) {
+                if MediaVault.writeSmallFile(d, to: thumbnailURL(for: id)) { try? fm.removeItem(at: legacy) }
+            }
+            if entries[i].state == .completed, entries[i].kind == "hls", let url = entries[i].localURL,
+               url.pathExtension == "movpkg" {
+                let dest = baseDirectory.appendingPathComponent("videos/\(MediaVault.opaqueName(for: id, tag: "pkg")).movpkg")
+                if url.standardizedFileURL.path != dest.standardizedFileURL.path,
+                   fm.fileExists(atPath: url.path), !fm.fileExists(atPath: dest.path),
+                   (try? fm.moveItem(at: url, to: dest)) != nil {
+                    entries[i].relativePath = Self.relativeToHome(dest)
+                    Self.protect(dest)
+                    changed = true
+                }
+            }
+        }
+        if changed { persist() }
+
+        // 3) Vidéos MP4 en clair → fichier chiffré
+        guard let e = entries.first(where: { needsEncryption($0) }), let src = e.localURL else { return }
+        let id = e.id
+        let dest = encryptedVideoURL(for: id)
+        let size = Self.allocatedSize(of: src)
+        if CameraRecordingStore.freeDiskBytes() < size + 80 * 1024 * 1024 { return }   // réessai plus tard
+        securing = true
+        var bg = UIBackgroundTaskIdentifier.invalid
+        bg = UIApplication.shared.beginBackgroundTask(withName: "vault-\(id)") {
+            UIApplication.shared.endBackgroundTask(bg)
+            bg = .invalid
+        }
+        vaultQueue.async { [weak self] in
+            let ok = (try? MediaVault.encryptFile(from: src, to: dest, kind: .mp4)) != nil
+            DispatchQueue.main.async {
+                defer { if bg != .invalid { UIApplication.shared.endBackgroundTask(bg); bg = .invalid } }
+                guard let self = self else { return }
+                self.securing = false
+                if ok, let cur = self.entry(for: id), cur.state == .completed, cur.localURL?.path == src.path {
+                    Self.protect(dest)
+                    let rel = Self.relativeToHome(dest)
+                    let bytes = Self.allocatedSize(of: dest)
+                    self.update(id) { $0.relativePath = rel; $0.bytes = bytes }
+                    try? fm.removeItem(at: src)
+                    self.notify(id)
+                } else {
+                    try? fm.removeItem(at: dest)
+                    if !ok { self.secureFailedIDs.insert(id) }
+                }
+                self.secureStoredFiles()
+            }
+        }
     }
 
     private static func safe(_ id: String) -> String {
@@ -1234,7 +1357,8 @@ extension OfflineDownloadManager: AVAssetDownloadDelegate, URLSessionDownloadDel
             return
         }
         // Le fichier temporaire doit être déplacé avant la fin de cette méthode.
-        let dest = baseDirectory.appendingPathComponent("videos/\(Self.safe(id)).mp4")
+        // Nom neutre, puis chiffrement en arrière-plan dès la fin (voir `secureStoredFiles`).
+        let dest = baseDirectory.appendingPathComponent("videos/\(MediaVault.opaqueName(for: id, tag: "raw")).part")
         try? FileManager.default.removeItem(at: dest)
         do {
             try FileManager.default.moveItem(at: location, to: dest)
@@ -1462,9 +1586,8 @@ extension OfflineDownloadManager {
             if e.kind == "hls", let partial = e.partialURL,
                FileManager.default.fileExists(atPath: partial.path) {
                 let asset = AVURLAsset(url: partial, options: assetOptions(referer: e.referer ?? "https://fr.pornhub.com/"))
-                let artwork = try? Data(contentsOf: thumbnailURL(for: id))
                 if let task = assetSession.makeAssetDownloadTask(
-                    asset: asset, assetTitle: String(title.prefix(80)), assetArtworkData: artwork,
+                    asset: asset, assetTitle: Self.neutralAssetTitle(id), assetArtworkData: nil,
                     options: [AVAssetDownloadTaskMinimumRequiredMediaBitrateKey: 0]) {
                     partialAttemptIDs.insert(id)
                     task.taskDescription = id
@@ -1558,6 +1681,11 @@ extension OfflineDownloadManager {
     }
 
     @objc fileprivate func onForeground() {
+        if storeLocked {
+            load()
+            if !storeLocked { notify(nil) }
+        }
+        secureStoredFiles()
         // Relance ce qui attendait (minuteries suspendues en arrière-plan).
         let now = Date()
         for e in entries where e.state == .downloading && tasks[e.id] == nil && retryWork[e.id] == nil {

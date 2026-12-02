@@ -215,7 +215,20 @@ final class CameraRecordingsViewController: UIViewController, UITableViewDataSou
     }
 
     private func play(_ r: CameraRecording) {
-        guard let c = RecordingComposer.composition(for: r) else {
+        var progress: UIAlertController?
+        if r.files.count > 1 {
+            let a = UIAlertController(title: "Ouverture…", message: "Déchiffrement des deux caméras.", preferredStyle: .alert)
+            present(a, animated: true)
+            progress = a
+        }
+        RecordingComposer.prepare(for: r) { [weak self] c in
+            let go: () -> Void = { self?.startPlaying(c) }
+            if let p = progress { p.dismiss(animated: true, completion: go) } else { go() }
+        }
+    }
+
+    private func startPlaying(_ c: RecordingComposer.Prepared?) {
+        guard let c = c else {
             alert("Lecture impossible", "Le fichier est introuvable.")
             return
         }
@@ -225,7 +238,8 @@ final class CameraRecordingsViewController: UIViewController, UITableViewDataSou
         }
         let item = AVPlayerItem(asset: c.asset)
         item.videoComposition = c.video
-        let pvc = AVPlayerViewController()
+        let pvc = VaultPlayerViewController()
+        pvc.temporaryFiles = c.temps
         pvc.player = AVPlayer(playerItem: item)
         pvc.allowsPictureInPicturePlayback = false
         pvc.modalPresentationStyle = .fullScreen
@@ -234,10 +248,12 @@ final class CameraRecordingsViewController: UIViewController, UITableViewDataSou
     }
 
     private func withExport(_ r: CameraRecording, _ then: @escaping (URL) -> Void) {
-        let needsExport = r.files.count > 1
+        let needsExport = true   // V43.3 : déchiffrement d'une copie temporaire
         var progress: UIAlertController?
         if needsExport {
-            let a = UIAlertController(title: "Préparation…", message: "Assemblage des deux caméras en une seule vidéo.", preferredStyle: .alert)
+            let a = UIAlertController(title: "Préparation…",
+                                      message: r.files.count > 1 ? "Déchiffrement et assemblage des deux caméras." : "Déchiffrement de la vidéo.",
+                                      preferredStyle: .alert)
             present(a, animated: true)
             progress = a
         }
@@ -627,11 +643,31 @@ private final class RecordingSourceCell: UITableViewCell {
         if let v = video, let url = VideoCell.rankedThumbnailURLs(for: v).first {
             thumb.setImage(with: url, placeholder: nil)
         } else if let id = src.videoID,
-                  let img = UIImage(contentsOfFile: OfflineDownloadManager.shared.thumbnailURL(for: id).path) {
+                  let img = OfflineDownloadManager.shared.localThumbnail(for: id) {
             thumb.image = img
         } else {
             thumb.contentMode = .center
             thumb.image = UIImage(systemName: "play.rectangle")
         }
+    }
+}
+
+
+/// V43.3 : lecteur qui supprime les copies déchiffrées temporaires dès sa fermeture.
+final class VaultPlayerViewController: AVPlayerViewController {
+    var temporaryFiles: [URL] = []
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || presentingViewController == nil {
+            player?.pause()
+            player?.replaceCurrentItem(with: nil)
+            RecordingComposer.removeTemps(temporaryFiles)
+            temporaryFiles = []
+        }
+    }
+
+    deinit {
+        RecordingComposer.removeTemps(temporaryFiles)
     }
 }

@@ -452,7 +452,7 @@ final class SettingsViewController_V37: UIViewController {
         built.append(SectionModel(
             id: .offline,
             header: "Vidéos hors ligne",
-            footer: "Les vidéos téléchargées se lisent sans connexion depuis Compte › Vidéos hors ligne. Elles restent dans l'app (invisibles dans Photos) et sont protégées par le verrouillage. Téléchargements intelligents : ils continuent en arrière-plan, reprennent seuls après une coupure ou si l'app est fermée, et laissent la priorité à la vidéo que vous regardez (un seul à la fois en priorité basse, ou en pause si la connexion est faible). Multi-connexions : chaque vidéo est téléchargée en plusieurs morceaux à la fois pour aller plus vite.",
+            footer: "Les vidéos téléchargées se lisent sans connexion depuis Compte › Vidéos hors ligne. Elles restent dans l'app (invisibles dans Photos), chiffrées (AES-256) sous des noms neutres, et protégées par le verrouillage. Téléchargements intelligents : ils continuent en arrière-plan, reprennent seuls après une coupure ou si l'app est fermée, et laissent la priorité à la vidéo que vous regardez (un seul à la fois en priorité basse, ou en pause si la connexion est faible). Multi-connexions : chaque vidéo est téléchargée en plusieurs morceaux à la fois pour aller plus vite.",
             rows: [
                 RowItem(
                     id: "offline_library",
@@ -505,6 +505,14 @@ final class SettingsViewController_V37: UIViewController {
                     kind: .valueNavigation(detail: s.downloadPlaybackPolicy.shortTitle) { [weak self] in
                         self?.presentDownloadPolicyPicker()
                     }
+                ),
+                RowItem(
+                    id: "offline_vault",
+                    title: "Chiffrement des fichiers",
+                    subtitle: "Vidéos hors ligne, enregistrements, miniatures et cache chiffrés (AES-256) avec une clé gardée dans le trousseau de cet iPhone. Noms de fichiers neutres : rien n'est lisible en fouillant les fichiers de l'app.",
+                    symbol: "lock.doc.fill",
+                    badgeColor: .systemIndigo,
+                    kind: .info(detail: MediaVault.isAvailable ? "AES-256 ✓" : "En attente")
                 ),
                 RowItem(
                     id: "offline_connections",

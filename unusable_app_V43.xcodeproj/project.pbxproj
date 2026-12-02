@@ -54,6 +54,7 @@
 		A10000000000000000000025 = {isa = PBXBuildFile; fileRef = B10000000000000000000025; };
 		A10000000000000000000026 = {isa = PBXBuildFile; fileRef = B10000000000000000000026; };
 		A10000000000000000000027 = {isa = PBXBuildFile; fileRef = B10000000000000000000027; };
+		A10000000000000000000028 = {isa = PBXBuildFile; fileRef = B10000000000000000000028; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -106,6 +107,7 @@
 		B10000000000000000000025 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraRecordingsViewController_V43.swift; sourceTree = "<group>"; };
 		B10000000000000000000026 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartDownloads_V43.swift; sourceTree = "<group>"; };
 		B10000000000000000000027 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SegmentedDownloads_V43.swift; sourceTree = "<group>"; };
+		B10000000000000000000028 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaVault_V43.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -175,6 +177,7 @@
 				B10000000000000000000023,
 				B10000000000000000000026,
 				B10000000000000000000027,
+				B10000000000000000000028,
 				B1000000000000000000001E,
 				B1000000000000000000001D,
 				24286E1CB268B311A6E4B9CF,
@@ -487,6 +490,7 @@
 				A10000000000000000000025,
 				A10000000000000000000026,
 				A10000000000000000000027,
+				A10000000000000000000028,
 				A10000000000000000000021,
 				A10000000000000000000022,
 			);

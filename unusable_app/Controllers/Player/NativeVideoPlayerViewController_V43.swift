@@ -238,7 +238,8 @@ final class NativeVideoPlayerViewController: AVPlayerViewController, UIGestureRe
 
         let item: AVPlayerItem
         if attempt.isLocal {
-            item = AVPlayerItem(asset: AVURLAsset(url: attempt.url))
+            // V43.3 : fichier chiffré → déchiffré à la volée, jamais écrit en clair.
+            item = AVPlayerItem(asset: VaultPlayback.asset(for: attempt.url))
         } else if attempt.useResourceLoader {
             let pair = NativeMediaResourceLoader.playerItem(for: attempt.url, referer: attempt.referer)
             item = pair.0

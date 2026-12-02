@@ -487,8 +487,11 @@ final class HLSCacheProxy {
     private func readCached(_ key: String) -> Data? {
         guard diskIndex[key] != nil else { return nil }
         let url = fileURL(for: key)
-        guard let data = try? Data(contentsOf: url, options: .mappedIfSafe), !data.isEmpty else {
+        // V43.3 : le cache de pré-téléchargement est chiffré sur le disque.
+        guard let stored = try? Data(contentsOf: url, options: .mappedIfSafe), !stored.isEmpty,
+              let data = MediaVault.isSealed(stored) ? MediaVault.open(stored) : stored, !data.isEmpty else {
             if let e = diskIndex.removeValue(forKey: key) { diskUsage -= e.size }
+            try? FileManager.default.removeItem(at: url)
             return nil
         }
         let now = Date()
@@ -501,7 +504,8 @@ final class HLSCacheProxy {
         guard limitBytes > 0 else { return }
         let url = fileURL(for: key)
         do {
-            try data.write(to: url, options: .atomic)
+            guard let sealed = MediaVault.seal(data) else { return }
+            try sealed.write(to: url, options: .atomic)
             if let old = diskIndex[key] { diskUsage -= old.size }
             diskIndex[key] = (data.count, Date())
             diskUsage += data.count
