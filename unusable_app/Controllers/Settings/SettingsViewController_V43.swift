@@ -191,6 +191,43 @@ final class SettingsViewController_V37: UIViewController {
         present(sheet, animated: true)
     }
 
+    // MARK: V4.4 — langue de l'interface
+
+    private func presentLanguagePicker() {
+        ThemeManager.shared.haptic()
+        let sheet = UIAlertController(title: "Langue de l'interface", message: nil, preferredStyle: .actionSheet)
+        let current = AppLanguage.stored
+        for l in AppLanguage.allCases {
+            var label = l == .system ? "Système (\(l.resolved.nativeName))" : l.nativeName
+            if l == current { label += " ✓" }
+            sheet.addAction(UIAlertAction(title: label, style: .default) { [weak self] _ in
+                guard l != current else { return }
+                self?.applyLanguage(l)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Annuler", style: .cancel))
+        anchorSheet(sheet)
+        present(sheet, animated: true)
+    }
+
+    /// Applique la langue tout de suite : l'interface est reconstruite (aucun redémarrage).
+    private func applyLanguage(_ l: AppLanguage) {
+        AppLanguage.stored = l
+        LocalizationSwizzler.installIfNeeded()
+        guard let scene = view.window?.windowScene,
+              let win = (scene.delegate as? SceneDelegate)?.window else { return }
+        let rebuild = {
+            UIView.transition(with: win, duration: 0.3, options: .transitionCrossDissolve, animations: {
+                win.rootViewController = TabBarController()
+            })
+        }
+        if let presented = win.rootViewController?.presentedViewController {
+            presented.dismiss(animated: false, completion: rebuild)
+        } else {
+            rebuild()
+        }
+    }
+
     private func presentCameraQualityPicker() {
         ThemeManager.shared.haptic()
         let sheet = UIAlertController(title: "Qualité d'enregistrement",
@@ -739,7 +776,28 @@ final class SettingsViewController_V37: UIViewController {
         ))
 
         // 3. Appearance, Content & Thumbnails
+        let lang = AppLanguage.stored
         let appearanceRows: [RowItem] = [
+            RowItem(
+                id: "interface_language",
+                title: "Langue de l'interface",
+                subtitle: "L'interface est traduite localement (aucune connexion nécessaire). Seuls les titres des vidéos peuvent être traduits via Internet si l'option est activée.",
+                symbol: "globe",
+                badgeColor: .systemBlue,
+                kind: .valueNavigation(detail: lang == .system ? "Système (\(lang.resolved.nativeName))" : lang.nativeName) { [weak self] in
+                    self?.presentLanguagePicker()
+                }
+            ),
+            RowItem(
+                id: "translate_titles",
+                title: "Traduire les titres des vidéos",
+                subtitle: "Les titres des vidéos sont traduits via Internet (Google Traduction). Le reste de l'interface est traduit localement, sans connexion.",
+                symbol: "character.bubble",
+                badgeColor: .systemTeal,
+                kind: .toggle(isOn: TitleTranslator.isEnabled) { isOn in
+                    TitleTranslator.isEnabled = isOn
+                }
+            ),
             RowItem(
                 id: "theme_mode",
                 title: "Apparence",

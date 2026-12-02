@@ -471,7 +471,7 @@ final class VideoDetailViewController: UIViewController {
     // MARK: - Content
 
     private func fill(with v: Video) {
-        titleLabel.text = (v.title?.isEmpty == false ? v.title : video.title) ?? "Vidéo"
+        TitleTranslator.shared.apply((v.title?.isEmpty == false ? v.title : video.title) ?? "Vidéo", to: titleLabel)
 
         let effectiveDuration = (v.duration?.isEmpty == false ? v.duration : video.duration)?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let d = effectiveDuration, !d.isEmpty {

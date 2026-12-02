@@ -55,6 +55,7 @@
 		A10000000000000000000026 = {isa = PBXBuildFile; fileRef = B10000000000000000000026; };
 		A10000000000000000000027 = {isa = PBXBuildFile; fileRef = B10000000000000000000027; };
 		A10000000000000000000028 = {isa = PBXBuildFile; fileRef = B10000000000000000000028; };
+		A10000000000000000000029 = {isa = PBXBuildFile; fileRef = B10000000000000000000029; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -108,6 +109,7 @@
 		B10000000000000000000026 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SmartDownloads_V43.swift; sourceTree = "<group>"; };
 		B10000000000000000000027 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SegmentedDownloads_V43.swift; sourceTree = "<group>"; };
 		B10000000000000000000028 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaVault_V43.swift; sourceTree = "<group>"; };
+		B10000000000000000000029 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization_V43.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -178,6 +180,7 @@
 				B10000000000000000000026,
 				B10000000000000000000027,
 				B10000000000000000000028,
+				B10000000000000000000029,
 				B1000000000000000000001E,
 				B1000000000000000000001D,
 				24286E1CB268B311A6E4B9CF,
@@ -491,6 +494,7 @@
 				A10000000000000000000026,
 				A10000000000000000000027,
 				A10000000000000000000028,
+				A10000000000000000000029,
 				A10000000000000000000021,
 				A10000000000000000000022,
 			);
@@ -625,7 +629,7 @@
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = unusable_app/Resources/Info_V43.plist;
@@ -633,7 +637,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.3.4;
+				MARKETING_VERSION = 4.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anonymous.unusable_app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -649,7 +653,7 @@
 				CODE_SIGNING_ALLOWED = NO;
 				CODE_SIGNING_REQUIRED = NO;
 				CODE_SIGN_IDENTITY = "";
-				CURRENT_PROJECT_VERSION = 47;
+				CURRENT_PROJECT_VERSION = 48;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = unusable_app/Resources/Info_V43.plist;
@@ -657,7 +661,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 4.3.4;
+				MARKETING_VERSION = 4.4;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anonymous.unusable_app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;

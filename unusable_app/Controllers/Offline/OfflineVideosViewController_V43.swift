@@ -550,7 +550,7 @@ private final class OfflineVideoCell: UITableViewCell {
         let accent = ThemeManager.shared.accentColor
         if currentID != e.id {
             currentID = e.id
-            titleLabel.text = e.video.title ?? "Vidéo"
+            TitleTranslator.shared.apply(e.video.title ?? "Vidéo", to: titleLabel)
             if let local = OfflineDownloadManager.shared.localThumbnail(for: e.id) {
                 thumb.image = local
             } else if let url = VideoCell.rankedThumbnailURLs(for: e.video).first {

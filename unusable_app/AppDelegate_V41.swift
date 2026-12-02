@@ -10,6 +10,7 @@ import UIKit
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        LocalizationSwizzler.installIfNeeded()   // V4.4 : langue de l'interface (locale)
         ThemeManager.shared.apply()
         NetworkStatus.shared.start()
         OfflineDownloadManager.shared.start()

@@ -249,7 +249,7 @@ final class VideoCell: UICollectionViewCell {
 
     func configure(with video: Video) {
         ratingBadge.backgroundColor = ThemeManager.shared.accentColor.withAlphaComponent(0.88)
-        titleLabel.text = video.title ?? "Vidéo"
+        TitleTranslator.shared.apply(video.title ?? "Vidéo", to: titleLabel)
 
         if let duration = video.duration?.trimmingCharacters(in: .whitespacesAndNewlines), !duration.isEmpty {
             durationBadge.text = "  \(duration)  "
