@@ -19,7 +19,7 @@ jobs:
       scheme: unusable_app
       app_name: unusable_app
       configuration: Release
-      runner: macos-15-intel
+      runner: macos-26
       bundle_id: com.anonymous.unusable_app
       source_name: unusable_app
       release: false

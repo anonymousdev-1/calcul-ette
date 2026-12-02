@@ -197,7 +197,18 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
         let selectedColor = ThemeManager.shared.accentColor
         let unselectedColor: UIColor
 
-        if isShortiesSelected {
+        var liquidGlass = false
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { liquidGlass = true }
+        #endif
+
+        if liquidGlass {
+            // iOS 26+ : barre d'onglets Liquid Glass native (flottante, translucide).
+            // Aucun fond opaque, sinon iOS remplace le verre par un aplat.
+            appearance.configureWithDefaultBackground()
+            tabBar.overrideUserInterfaceStyle = isShortiesSelected ? .dark : .unspecified
+            unselectedColor = isShortiesSelected ? UIColor.white.withAlphaComponent(0.7) : UIColor.secondaryLabel
+        } else if isShortiesSelected {
             appearance.configureWithOpaqueBackground()
             appearance.backgroundColor = .black
             appearance.shadowColor = UIColor.white.withAlphaComponent(0.08)
@@ -216,9 +227,15 @@ final class TabBarController: UITabBarController, UITabBarControllerDelegate {
             itemAppearance.normal.titleTextAttributes = [.foregroundColor: unselectedColor]
         }
 
-        tabBar.standardAppearance = appearance
-        if #available(iOS 15.0, *) {
-            tabBar.scrollEdgeAppearance = appearance
+        if liquidGlass {
+            // Laisse iOS gérer le matériau Liquid Glass ; seules les couleurs des éléments changent.
+            tabBar.standardAppearance = appearance
+            tabBar.scrollEdgeAppearance = nil
+        } else {
+            tabBar.standardAppearance = appearance
+            if #available(iOS 15.0, *) {
+                tabBar.scrollEdgeAppearance = appearance
+            }
         }
 
         tabBar.tintColor = selectedColor
