@@ -1025,7 +1025,7 @@ final class SettingsViewController_V37: UIViewController {
                     subtitle: nil,
                     symbol: "info.circle.fill",
                     badgeColor: .systemGray,
-                    kind: .info(detail: "\(versionString) bêta (\(buildString))")
+                    kind: .info(detail: "\(versionString) (\(buildString))")
                 ),
                 RowItem(
                     id: "engine",
