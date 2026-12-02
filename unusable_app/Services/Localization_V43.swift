@@ -1294,6 +1294,10 @@ Top
 Shorties
 Shortie
 Stars
+Soutenir le projet
+Me soutenir sur Ko-fi
+Mon GitHub
+Merci pour votre soutien ❤️
 """#
 
     static let values: [String: String] = [
@@ -1997,6 +2001,10 @@ Top
 Shorties
 Shortie
 Stars
+Support the project
+Support me on Ko-fi
+My GitHub
+Thank you for your support ❤️
 """#,
         "de": #"""
 \n%@ verfügbar auf dem iPhone
@@ -2698,6 +2706,10 @@ Top
 Shorties
 Shortie
 Sterne
+Projekt unterstützen
+Unterstütze mich auf Ko-fi
+Mein GitHub
+Danke für deine Unterstützung ❤️
 """#,
         "es": #"""
 \n%@ disponible en el iPhone
@@ -3399,6 +3411,10 @@ Arriba
 Shorties
 Shortie
 Estrellas
+Apoyar el proyecto
+Apóyame en Ko-fi
+Mi GitHub
+Gracias por tu apoyo ❤️
 """#,
         "it": #"""
 \n%@ disponibile su iPhone
@@ -4100,6 +4116,10 @@ In alto
 Shorties
 Shortie
 Stelle
+Sostieni il progetto
+Sostienimi su Ko-fi
+Il mio GitHub
+Grazie per il tuo supporto ❤️
 """#,
         "pt": #"""
 \n%@ disponível no iPhone
@@ -4801,6 +4821,10 @@ Superior
 Shorties
 Shortie
 Estrelas
+Apoiar o projeto
+Me apoie no Ko-fi
+Meu GitHub
+Obrigado pelo seu apoio ❤️
 """#,
         "nl": #"""
 \n%@ beschikbaar op de iPhone
@@ -5502,6 +5526,10 @@ Boven
 Shorties
 Shortie
 Sterren
+Steun het project
+Steun me op Ko-fi
+Mijn GitHub
+Bedankt voor je steun ❤️
 """#,
         "pl": #"""
 \n%@ dostępny na iPhonie
@@ -6203,6 +6231,10 @@ Góra
 Shorties
 Shortie
 Gwiazdy
+Wesprzyj projekt
+Wesprzyj mnie na Ko-fi
+Mój GitHub
+Dziękuję za wsparcie ❤️
 """#,
         "ru": #"""
 \n%@ доступен на iPhone
@@ -6904,6 +6936,10 @@ calcul'ette проверяет, активен ли внешний VPN (Mullvad,
 Shorties
 Shortie
 Звезды
+Поддержать проект
+Поддержите меня на Ko-fi
+Мой GitHub
+Спасибо за вашу поддержку ❤️
 """#,
         "uk": #"""
 \n%@ доступний на iPhone
@@ -7605,6 +7641,10 @@ Français
 Shorties
 Shortie
 Зірки
+Підтримати проєкт
+Підтримайте мене на Ko-fi
+Мій GitHub
+Дякую за вашу підтримку ❤️
 """#,
         "tr": #"""
 \n%@ iPhone'da mevcut
@@ -8306,6 +8346,10 @@ Sürüm
 Shorties
 Shortie
 Yıldızlar
+Projeyi destekle
+Ko-fi'de beni destekle
+GitHub hesabım
+Desteğin için teşekkürler ❤️
 """#,
         "ar": #"""
 \n%@ متاح على iPhone
@@ -9007,6 +9051,10 @@ calcul'ette يتحقق من أن شبكة VPN خارجية نشطة (Mullvad، N
 Shorties
 Shortie
 النجوم
+ادعم المشروع
+ادعمني على Ko-fi
+حسابي على GitHub
+شكرًا على دعمك ❤️
 """#,
         "zh": #"""
 \n%@ 在 iPhone 上可用
@@ -9708,6 +9756,10 @@ VPN状态
 Shorties
 Shortie
 星星
+支持本项目
+在 Ko-fi 上支持我
+我的 GitHub
+感谢你的支持 ❤️
 """#,
         "ja": #"""
 \n%@ は iPhone で利用可能です
@@ -10409,6 +10461,10 @@ VPN ステータス
 Shorties
 Shortie
 星
+プロジェクトを応援
+Ko-fiで応援する
+私のGitHub
+ご支援ありがとうございます ❤️
 """#,
         "ko": #"""
 \niPhone에서 %@ 사용 가능
@@ -11110,6 +11166,10 @@ VPN 상태
 Shorties
 Shortie
 별
+프로젝트 후원
+Ko-fi에서 후원하기
+내 GitHub
+후원해 주셔서 감사합니다 ❤️
 """#,
         "zh-Hant": #"""
 \n%@ 可在 iPhone 上使用
@@ -11811,6 +11871,10 @@ VPN 狀態
 短褲
 短褲
 星星
+支持本專案
+在 Ko-fi 上支持我
+我的 GitHub
+感謝你的支持 ❤️
 """#,
         "pt-PT": #"""
 \n%@ disponível no iPhone
@@ -12512,6 +12576,10 @@ Principal
 Baixinhos
 Baixinhos
 Estrelas
+Apoiar o projeto
+Apoie-me no Ko-fi
+O meu GitHub
+Obrigado pelo seu apoio ❤️
 """#,
         "ca": #"""
 \n%@ disponible a l'iPhone
@@ -13213,6 +13281,10 @@ A dalt
 Shorts
 Shorts
 Estrelles
+Dona suport al projecte
+Dona'm suport a Ko-fi
+El meu GitHub
+Gràcies pel teu suport ❤️
 """#,
         "sv": #"""
 \n%@ tillgängligt på iPhone
@@ -13914,6 +13986,10 @@ Bästa
 Shorties
 Shorties
 Stjärnor
+Stöd projektet
+Stöd mig på Ko-fi
+Min GitHub
+Tack för ditt stöd ❤️
 """#,
         "da": #"""
 \n%@ tilgængelig på iPhone
@@ -14615,6 +14691,10 @@ Top
 Shorties
 Shorties
 Stjerner
+Støt projektet
+Støt mig på Ko-fi
+Min GitHub
+Tak for din støtte ❤️
 """#,
         "nb": #"""
 \n%@ tilgjengelig på iPhone
@@ -15316,6 +15396,10 @@ Topp
 Shorties
 Shorties
 Stjerner
+Støtt prosjektet
+Støtt meg på Ko-fi
+Min GitHub
+Takk for støtten ❤️
 """#,
         "fi": #"""
 \n%@ saatavilla iPhonessa
@@ -16017,6 +16101,10 @@ Ylös
 Shortsit
 Shortsit
 Tähdet
+Tue projektia
+Tue minua Ko-fissa
+GitHubini
+Kiitos tuestasi ❤️
 """#,
         "cs": #"""
 \n%@ k dispozici pro iPhone
@@ -16718,6 +16806,10 @@ Nahoru
 Šortky
 Šortky
 hvězdy
+Podpořit projekt
+Podpořte mě na Ko-fi
+Můj GitHub
+Děkuji za vaši podporu ❤️
 """#,
         "sk": #"""
 \n%@ k dispozícii pre iPhone
@@ -17419,6 +17511,10 @@ Hore
 Šortky
 Šortky
 hviezdy
+Podporiť projekt
+Podporte ma na Ko-fi
+Môj GitHub
+Ďakujem za vašu podporu ❤️
 """#,
         "hr": #"""
 \n%@ dostupno na iPhoneu
@@ -18120,6 +18216,10 @@ Vrh
 Kratkice
 Kratkice
 Zvijezde
+Podrži projekt
+Podrži me na Ko-fiju
+Moj GitHub
+Hvala na podršci ❤️
 """#,
         "ro": #"""
 \n%@ disponibil pe iPhone
@@ -18821,6 +18921,10 @@ Top
 Pantaloni scurți
 Pantaloni scurți
 Stele
+Susține proiectul
+Susține-mă pe Ko-fi
+GitHub-ul meu
+Mulțumesc pentru sprijin ❤️
 """#,
         "hu": #"""
 \n%@ elérhető az iPhone-on
@@ -19522,6 +19626,10 @@ Top
 Shorties
 Shorties
 Csillagok
+Támogasd a projektet
+Támogass a Ko-fin
+GitHubom
+Köszönöm a támogatásodat ❤️
 """#,
         "el": #"""
 \n%@ διαθέσιμο στο iPhone
@@ -20223,6 +20331,10 @@ Refresh Shorties
 Σορτς
 Σορτς
 αστέρια
+Υποστήριξε το έργο
+Στήριξέ με στο Ko-fi
+Το GitHub μου
+Ευχαριστώ για την υποστήριξή σου ❤️
 """#,
         "he": #"""
 \n%@ זמין ב-iPhone
@@ -20924,6 +21036,10 @@ calcul'ette בודק ש-VPN חיצוני פעיל (Mullvad, NordVPN, Proton VPN,
 קצרצרים
 קצרצרים
 כוכבים
+תמכו בפרויקט
+תמכו בי ב-Ko-fi
+ה-GitHub שלי
+תודה על התמיכה ❤️
 """#,
         "hi": #"""
 \n%@ iPhone पर उपलब्ध है
@@ -21625,6 +21741,10 @@ HTTP त्रुटि %@
 छोटू
 छोटू
 सितारे
+प्रोजेक्ट का समर्थन करें
+Ko-fi पर मेरा समर्थन करें
+मेरा GitHub
+आपके समर्थन के लिए धन्यवाद ❤️
 """#,
         "th": #"""
 \n%@ พร้อมใช้งานบน iPhone
@@ -22326,6 +22446,10 @@ Wi-Fi ที่รวดเร็ว: ดาวน์โหลดครั้ง
 ขาสั้น
 ขาสั้น
 ดาว
+สนับสนุนโปรเจกต์
+สนับสนุนฉันบน Ko-fi
+GitHub ของฉัน
+ขอบคุณสำหรับการสนับสนุน ❤️
 """#,
         "vi": #"""
 \n%@ có sẵn trên iPhone
@@ -23027,6 +23151,10 @@ Phiên bản
 Người lùn
 Người lùn
 Ngôi sao
+Ủng hộ dự án
+Ủng hộ tôi trên Ko-fi
+GitHub của tôi
+Cảm ơn bạn đã ủng hộ ❤️
 """#,
         "id": #"""
 \n%@ tersedia di iPhone
@@ -23728,6 +23856,10 @@ Atas
 celana pendek
 celana pendek
 Bintang
+Dukung proyek ini
+Dukung saya di Ko-fi
+GitHub saya
+Terima kasih atas dukungan Anda ❤️
 """#,
         "ms": #"""
 \n%@ tersedia pada iPhone
@@ -24429,6 +24561,10 @@ Atas
 Celana pendek
 Celana pendek
 Bintang
+Sokong projek ini
+Sokong saya di Ko-fi
+GitHub saya
+Terima kasih atas sokongan anda ❤️
 """#
     ]
 }
