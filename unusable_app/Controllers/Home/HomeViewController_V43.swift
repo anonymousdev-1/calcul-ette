@@ -131,7 +131,34 @@ final class HomeViewController: UIViewController {
         NotificationCenter.default.addObserver(self, selector: #selector(onLocalDataChanged), name: .didUpdatePlaybackPositions, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(onLocalDataChanged), name: .didUpdateWatchHistory, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(onOfflineChanged(_:)), name: .didUpdateOfflineDownloads, object: nil)
+        // V43.4 : la rangée « Disponibles hors ligne » suit l'état réseau / VPN
+        NotificationCenter.default.addObserver(self, selector: #selector(onConnectivityChanged), name: .didChangeNetworkStatus, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(onConnectivityChanged), name: .didUpdateVPNStatus, object: nil)
         rebuildLocalSections()
+    }
+
+    /// V43.4 : contexte où l'accueil montre les vidéos hors ligne.
+    private enum OfflineContext { case none, noNetwork, noVPN }
+
+    private var offlineContext: OfflineContext {
+        if NetworkStatus.shared.hasReceivedFirstUpdate && !NetworkStatus.shared.isConnected { return .noNetwork }
+        if let vpn = VPNGuard.shared.lastStatus, !vpn.isActive { return .noVPN }
+        return .none
+    }
+
+    private var lastOfflineContext: OfflineContext = .none
+
+    @objc private func onConnectivityChanged() {
+        guard offlineContext != lastOfflineContext else { return }
+        onLocalDataChanged()
+    }
+
+    private func updateSubtitle() {
+        switch offlineContext {
+        case .none: subtitleLabel.text = "Tendances du jour"
+        case .noNetwork: subtitleLabel.text = "Hors ligne · vos vidéos téléchargées"
+        case .noVPN: subtitleLabel.text = "VPN déconnecté · vidéos hors ligne disponibles"
+        }
     }
 
     private func rebuildLocalSections() {
@@ -146,11 +173,18 @@ final class HomeViewController: UIViewController {
         if !continueVideos.isEmpty {
             secs.append(TrendingSection(title: "Continuer à regarder", videos: Array(continueVideos), kind: .recentlyFeatured))
         }
-        let downloaded = offline.filter { OfflineDownloadManager.shared.isDownloaded($0.id) }.map { $0.video }.prefix(20)
-        if !downloaded.isEmpty {
-            secs.append(TrendingSection(title: "Disponibles hors ligne", videos: Array(downloaded), kind: .recentlyFeatured))
+        // V43.4 : vidéos hors ligne sur l'accueil UNIQUEMENT sans connexion ou sans VPN (en premier).
+        let context = offlineContext
+        lastOfflineContext = context
+        if context != .none {
+            let downloaded = offline.filter { OfflineDownloadManager.shared.isDownloaded($0.id) }.map { $0.video }
+            if !downloaded.isEmpty {
+                let title = context == .noNetwork ? "Disponibles hors ligne" : "Disponibles hors ligne · sans VPN"
+                secs.insert(TrendingSection(title: title, videos: downloaded, kind: .recentlyFeatured), at: 0)
+            }
         }
         localSections = secs
+        updateSubtitle()
     }
 
     private var localReloadPending = false
