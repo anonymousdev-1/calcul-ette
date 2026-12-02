@@ -30,19 +30,29 @@
 
 ## 📸 Screenshots / Captures
 
-> Thumbnails in the screenshots are blurred. / Les miniatures des captures sont floutées.
+> 🔞 **Why are there no thumbnails?** For obvious reasons: the content is sexually explicit, and GitHub does not allow such images. Video thumbnails and previews are therefore **deliberately hidden** in these screenshots (grey placeholders), and explicit titles, captions and avatars are **blurred**. In the app, thumbnails and videos are displayed normally.
+>
+> 🔞 **Pourquoi aucune miniature ?** Pour des raisons évidentes : le contenu est sexuellement explicite et GitHub n'autorise pas ce type d'images. Les miniatures et aperçus des vidéos sont donc **volontairement masqués** sur ces captures (cases grises), et les titres, légendes et avatars explicites sont **floutés**. Dans l'app, les miniatures et les vidéos s'affichent normalement.
 
-| Calculator | Code | Home | Suggestions |
+| Home<br>Accueil | Suggestions | Shorties | Search<br>Recherche |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/01-calculator.png" width="200"/> | <img src="docs/screenshots/02-passcode.png" width="200"/> | <img src="docs/screenshots/03-home.png" width="200"/> | <img src="docs/screenshots/04-suggestions.png" width="200"/> |
+| <img src="docs/screenshots/01-home.png" width="200"/> | <img src="docs/screenshots/02-suggestions.png" width="200"/> | <img src="docs/screenshots/03-shorties.png" width="200"/> | <img src="docs/screenshots/04-search.png" width="200"/> |
 
-| Shorties | Player | Offline | Downloads |
+| Account<br>Compte | Sign in<br>Connexion | History<br>Historique | Offline videos<br>Vidéos hors ligne |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/05-shorties.png" width="200"/> | <img src="docs/screenshots/06-player.png" width="200"/> | <img src="docs/screenshots/07-offline.png" width="200"/> | <img src="docs/screenshots/08-downloads.png" width="200"/> |
+| <img src="docs/screenshots/05-account.png" width="200"/> | <img src="docs/screenshots/06-login.png" width="200"/> | <img src="docs/screenshots/07-history.png" width="200"/> | <img src="docs/screenshots/08-offline.png" width="200"/> |
 
-| Settings | Languages | Dark mode | iPad |
+| Recordings<br>Enregistrements | VPN alert<br>Alerte VPN | Settings<br>Paramètres | Playback<br>Lecture vidéo |
 |:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/09-settings.png" width="200"/> | <img src="docs/screenshots/10-languages.png" width="200"/> | <img src="docs/screenshots/11-dark.png" width="200"/> | <img src="docs/screenshots/12-ipad.png" width="200"/> |
+| <img src="docs/screenshots/09-recordings.png" width="200"/> | <img src="docs/screenshots/10-vpn-alert.png" width="200"/> | <img src="docs/screenshots/11-settings.png" width="200"/> | <img src="docs/screenshots/12-playback.png" width="200"/> |
+
+| Gestures<br>Gestes | Offline settings<br>Réglages hors ligne | Auto-resume<br>Reprise auto | Camera<br>Caméra |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/13-gestures.png" width="200"/> | <img src="docs/screenshots/14-offline-settings.png" width="200"/> | <img src="docs/screenshots/15-auto-resume.png" width="200"/> | <img src="docs/screenshots/16-camera.png" width="200"/> |
+
+| External VPN<br>VPN externe | Display & language<br>Affichage & langue | Storage<br>Stockage | About & support<br>À propos & soutien |
+|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/17-vpn.png" width="200"/> | <img src="docs/screenshots/18-display.png" width="200"/> | <img src="docs/screenshots/19-storage.png" width="200"/> | <img src="docs/screenshots/20-about-support.png" width="200"/> |
 
 ---
 
