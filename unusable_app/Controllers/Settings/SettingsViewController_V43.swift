@@ -261,7 +261,7 @@ final class SettingsViewController_V37: UIViewController {
             RowItem(
                 id: "lock_enabled",
                 title: "Verrouillage par code",
-                subtitle: s.isAppLockEnabled ? "Code de \(s.appPasscode?.count ?? 4) chiffres actif" : "Protéger l'ouverture de l'application",
+                subtitle: s.isAppLockEnabled ? "Code actif · \(PasscodeLengthChoice.settingsDescription)" : "Protéger l'ouverture de l'application",
                 symbol: "lock.fill",
                 badgeColor: .systemBlue,
                 kind: .toggle(isOn: s.isAppLockEnabled) { [weak self] wantOn in
@@ -277,7 +277,7 @@ final class SettingsViewController_V37: UIViewController {
                 subtitle: nil,
                 symbol: "key.fill",
                 badgeColor: .systemIndigo,
-                kind: .valueNavigation(detail: "\(s.appPasscode?.count ?? 4) chiffres") { [weak self] in
+                kind: .valueNavigation(detail: PasscodeLengthChoice.settingsDescription) { [weak self] in
                     self?.presentPasscodeSheet(mode: .changeExisting)
                 }
             ))
@@ -981,7 +981,7 @@ final class SettingsViewController_V37: UIViewController {
         vc.onSetupCompleted = { [weak self] savedCode in
             self?.reloadRows()
             if let code = savedCode {
-                self?.showBanner("Code de \(code.count) chiffres enregistré. En cas d'erreur à l'ouverture, tapez-le suivi de « = » dans la Calculatrice.")
+                self?.showBanner("Code de \(code.count) chiffres enregistré\(PasscodeLengthChoice.storedNeedsValidation ? " (validation par ✓)" : ""). En cas d'erreur à l'ouverture, tapez-le suivi de « = » dans la Calculatrice.")
             } else {
                 self?.showBanner("Verrouillage par code désactivé.")
             }

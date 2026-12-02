@@ -220,8 +220,12 @@ final class TransferRateTracker {
     func add(bytes: Int64, progress: Double, expected: Int64) {
         let now = ProcessInfo.processInfo.systemUptime
         // Reprise après une pause / coupure, ou compteur remis à zéro → nouvelle mesure.
-        if let last = samples.last, now - last.t > 6 || bytes < last.bytes || progress + 0.0001 < last.progress {
-            reset()
+        if let last = samples.last {
+            if bytes < last.bytes || progress + 0.0001 < last.progress {
+                reset()
+            } else if now - last.t > 20 {
+                samples.removeAll()   // long trou : nouvelle fenêtre, on garde l'affichage lissé
+            }
         }
         if expected > 0 { expectedBytes = expected }
         samples.append((now, bytes, progress))
@@ -250,7 +254,10 @@ final class TransferRateTracker {
 
     /// Aucune donnée depuis plusieurs secondes (réseau coupé, serveur lent…).
     var isStalled: Bool {
-        lastSampleAt > 0 && ProcessInfo.processInfo.systemUptime - lastSampleAt > 5
+        // V43.4 : iOS livre la progression par à-coups (morceau suivant, segment HLS, chiffrement,
+        // passage arrière-plan → premier plan) : on garde la dernière vitesse affichée pendant
+        // ces trous et on ne parle d'attente qu'après 25 s sans aucune donnée.
+        lastSampleAt > 0 && ProcessInfo.processInfo.systemUptime - lastSampleAt > 25
     }
 
     var bytesPerSecond: Double? {
@@ -467,7 +474,8 @@ final class OfflineDownloadManager: NSObject {
         guard let e = entry(for: id), e.state == .downloading else { return nil }
         if let note = e.note, !note.isEmpty, heldIDs.contains(id) { return nil }
         guard let t = rateTrackers[id] else { return "Calcul du temps restant…" }
-        if t.isStalled { return "En attente de données…" }
+        if !NetworkStatus.shared.isConnected { return "En attente du réseau…" }
+        if t.isStalled { return "Connexion lente, le téléchargement continue…" }
         var parts: [String] = []
         if let b = t.bytesPerSecond { parts.append(OfflineFormat.speed(b)) }
         if let r = t.secondsRemaining { parts.append(OfflineFormat.remaining(r)) }

@@ -13,6 +13,41 @@
 import UIKit
 import LocalAuthentication
 
+/// V43.4 : longueur du code — préréglages 4 / 6 / 8 chiffres (validation automatique)
+/// ou longueur libre (4 à 16 chiffres, validation par ✓ : aucune validation automatique).
+enum PasscodeLengthChoice: Int, CaseIterable {
+    case four = 4
+    case six = 6
+    case eight = 8
+    case custom = 0
+
+    var segmentTitle: String { self == .custom ? "Libre" : "\(rawValue)" }
+
+    static let customMin = 4
+    /// La Calculatrice leurre retient 16 chiffres au maximum.
+    static let customMax = 16
+    private static let manualKey = "passcode_manual_validation_v43"
+
+    /// Le code enregistré a été créé en « longueur libre » → il faut toucher ✓ pour valider.
+    static var storedNeedsValidation: Bool {
+        get { UserDefaults.standard.bool(forKey: manualKey) && AppSettings.shared.hasPasscode }
+        set { UserDefaults.standard.set(newValue, forKey: manualKey) }
+    }
+
+    /// Choix correspondant au code actuel (pour pré-sélectionner lors d'un changement).
+    static var current: PasscodeLengthChoice {
+        guard AppSettings.shared.hasPasscode, let n = AppSettings.shared.appPasscode?.count else { return .six }
+        if storedNeedsValidation { return .custom }
+        return PasscodeLengthChoice(rawValue: n) ?? .custom
+    }
+
+    /// Texte court pour les Paramètres.
+    static var settingsDescription: String {
+        let n = AppSettings.shared.appPasscode?.count ?? 4
+        return storedNeedsValidation ? "Libre · \(n) chiffres" : "\(n) chiffres"
+    }
+}
+
 final class PasscodeEntryViewController_V37: UIViewController {
 
     enum FlowMode {
@@ -45,6 +80,23 @@ final class PasscodeEntryViewController_V37: UIViewController {
     private let keypadStack = UIStackView()
     private var roundButtons: [KeypadButton] = []
     private var confirmBarButton: UIBarButtonItem?
+    // V43.4 : longueur du code
+    private var lengthChoice: PasscodeLengthChoice = PasscodeLengthChoice.current
+    private let lengthControl = UISegmentedControl(items: PasscodeLengthChoice.allCases.map { $0.segmentTitle })
+    private var validateKey: KeypadButton?
+    private var leftBioKey: KeypadButton?
+    private var cornerBioButton: UIButton?
+    private var autoAdvanceWork: DispatchWorkItem?
+
+    /// L'étape en cours demande de toucher ✓ (pas de validation automatique).
+    private var needsManualValidation: Bool {
+        switch (flowMode, stage) {
+        case (.unlock, _), (_, .verifyCurrent):
+            return PasscodeLengthChoice.storedNeedsValidation
+        case (_, .enterFirst), (_, .confirmFirst):
+            return lengthChoice == .custom
+        }
+    }
 
     private var targetUnlockLength: Int {
         max(4, AppSettings.shared.appPasscode?.count ?? 4)
@@ -115,22 +167,88 @@ final class PasscodeEntryViewController_V37: UIViewController {
         )
         actionBtn.isEnabled = false
         confirmBarButton = actionBtn
+        lengthControl.addTarget(self, action: #selector(onLengthChanged), for: .valueChanged)
+        lengthControl.accessibilityLabel = "Longueur du code"
+        if flowMode == .createNew { lengthChoice = .six }
         updateRightBarButtonVisibility()
     }
 
     private func updateRightBarButtonVisibility() {
-        guard flowMode != .unlock else { return }
+        guard flowMode != .unlock else { updateValidateKey(); return }
         switch stage {
         case .verifyCurrent:
             navigationItem.rightBarButtonItem = nil
         case .enterFirst:
             confirmBarButton?.title = "Continuer"
-            confirmBarButton?.isEnabled = digits.count >= 4
+            confirmBarButton?.isEnabled = lengthChoice == .custom
+                ? digits.count >= PasscodeLengthChoice.customMin
+                : digits.count == lengthChoice.rawValue
             navigationItem.rightBarButtonItem = confirmBarButton
         case .confirmFirst(let first):
             confirmBarButton?.title = "Enregistrer"
             confirmBarButton?.isEnabled = digits.count == first.count
             navigationItem.rightBarButtonItem = confirmBarButton
+        }
+        updateLengthControlVisibility()
+        updateValidateKey()
+    }
+
+    // MARK: - V43.4 : longueur du code & touche ✓
+
+    private func updateLengthControlVisibility() {
+        guard flowMode != .unlock else { return }
+        if case .enterFirst = stage {
+            lengthControl.selectedSegmentIndex = PasscodeLengthChoice.allCases.firstIndex(of: lengthChoice) ?? 1
+            navigationItem.titleView = lengthControl
+        } else {
+            navigationItem.titleView = nil
+        }
+    }
+
+    @objc private func onLengthChanged() {
+        let idx = lengthControl.selectedSegmentIndex
+        guard PasscodeLengthChoice.allCases.indices.contains(idx) else { return }
+        ThemeManager.shared.haptic(.light)
+        lengthChoice = PasscodeLengthChoice.allCases[idx]
+        autoAdvanceWork?.cancel()
+        digits = ""
+        updatePromptsForCurrentStage(animated: true)
+        refreshDots()
+    }
+
+    private func updateValidateKey() {
+        let manual = needsManualValidation
+        validateKey?.isHidden = !manual
+        let minCount: Int
+        switch stage {
+        case .confirmFirst(let first): minCount = first.count
+        case .enterFirst: minCount = PasscodeLengthChoice.customMin
+        case .verifyCurrent: minCount = 1
+        }
+        let enabled = digits.count >= minCount
+        validateKey?.isEnabled = enabled
+        validateKey?.alpha = enabled ? 1 : 0.4
+        // Face ID / Touch ID : touche en bas à gauche, ou petit bouton en haut si ✓ occupe la place.
+        leftBioKey?.isHidden = manual
+        cornerBioButton?.isHidden = !manual
+    }
+
+    private func onValidateTap() {
+        guard needsManualValidation, !digits.isEmpty else { return }
+        ThemeManager.shared.haptic(.medium)
+        switch (flowMode, stage) {
+        case (.unlock, _):
+            evaluateUnlockAttempt()
+        case (_, .verifyCurrent):
+            evaluateCurrentPasscodeVerification()
+        case (_, .enterFirst):
+            guard digits.count >= PasscodeLengthChoice.customMin else {
+                subtitleLabel.text = "Au moins \(PasscodeLengthChoice.customMin) chiffres."
+                return
+            }
+            onNextStepTap()
+        case (_, .confirmFirst):
+            onNextStepTap()
         }
     }
 
@@ -199,17 +317,55 @@ final class PasscodeEntryViewController_V37: UIViewController {
         bottomRow.distribution = .fillEqually
         bottomRow.spacing = 22
 
+        // V43.4 : case de gauche = ✓ (longueur libre) et/ou Face ID / Touch ID
+        let leftSlot = UIView()
         if flowMode == .unlock && AppSettings.shared.biometricsEnabled && canEvaluateBiometrics() {
             let bioBtn = KeypadButton(title: nil, symbol: biometricSymbolName(), isPlain: true)
             bioBtn.accessibilityLabel = "Déverrouiller avec Face ID ou Touch ID"
             bioBtn.onTap = { [weak self] in self?.promptBiometricsIfAvailable() }
             roundButtons.append(bioBtn)
-            bottomRow.addArrangedSubview(bioBtn)
-        } else {
-            let spacer = UIView()
-            spacer.isUserInteractionEnabled = false
-            bottomRow.addArrangedSubview(spacer)
+            bioBtn.translatesAutoresizingMaskIntoConstraints = false
+            leftSlot.addSubview(bioBtn)
+            NSLayoutConstraint.activate([
+                bioBtn.topAnchor.constraint(equalTo: leftSlot.topAnchor),
+                bioBtn.bottomAnchor.constraint(equalTo: leftSlot.bottomAnchor),
+                bioBtn.leadingAnchor.constraint(equalTo: leftSlot.leadingAnchor),
+                bioBtn.trailingAnchor.constraint(equalTo: leftSlot.trailingAnchor)
+            ])
+            leftBioKey = bioBtn
+
+            let corner = UIButton(type: .system)
+            corner.translatesAutoresizingMaskIntoConstraints = false
+            corner.setImage(UIImage(systemName: biometricSymbolName(),
+                                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)), for: .normal)
+            corner.tintColor = .label
+            corner.accessibilityLabel = "Déverrouiller avec Face ID ou Touch ID"
+            corner.addTarget(self, action: #selector(onCornerBioTap), for: .touchUpInside)
+            corner.isHidden = true
+            view.addSubview(corner)
+            NSLayoutConstraint.activate([
+                corner.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+                corner.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
+                corner.widthAnchor.constraint(equalToConstant: 44),
+                corner.heightAnchor.constraint(equalToConstant: 44)
+            ])
+            cornerBioButton = corner
         }
+        let okKey = KeypadButton(title: nil, symbol: "checkmark", isPlain: false)
+        okKey.accessibilityLabel = "Valider le code"
+        okKey.onTap = { [weak self] in self?.onValidateTap() }
+        okKey.isHidden = true
+        okKey.translatesAutoresizingMaskIntoConstraints = false
+        roundButtons.append(okKey)
+        leftSlot.addSubview(okKey)
+        NSLayoutConstraint.activate([
+            okKey.topAnchor.constraint(equalTo: leftSlot.topAnchor),
+            okKey.bottomAnchor.constraint(equalTo: leftSlot.bottomAnchor),
+            okKey.leadingAnchor.constraint(equalTo: leftSlot.leadingAnchor),
+            okKey.trailingAnchor.constraint(equalTo: leftSlot.trailingAnchor)
+        ])
+        validateKey = okKey
+        bottomRow.addArrangedSubview(leftSlot)
 
         let zeroBtn = makeDigitButton("0")
         bottomRow.addArrangedSubview(zeroBtn)
@@ -264,6 +420,8 @@ final class PasscodeEntryViewController_V37: UIViewController {
         ])
     }
 
+    @objc private func onCornerBioTap() { promptBiometricsIfAvailable() }
+
     private func makeDigitButton(_ digit: String) -> KeypadButton {
         let btn = KeypadButton(title: digit, symbol: nil, isPlain: false)
         btn.accessibilityLabel = "Chiffre \(digit)"
@@ -275,25 +433,35 @@ final class PasscodeEntryViewController_V37: UIViewController {
     // MARK: - Stage & Dots Rendering
 
     private func updatePromptsForCurrentStage(animated: Bool) {
-        let applyText = {
+        let applyText: () -> Void = {
+            let manual = self.needsManualValidation
             switch (self.flowMode, self.stage) {
             case (.unlock, _):
                 self.titleLabel.text = "Code d'accès"
-                self.subtitleLabel.text = "Saisissez votre code pour ouvrir l'application."
+                self.subtitleLabel.text = manual
+                    ? "Saisissez votre code puis touchez ✓."
+                    : "Saisissez votre code pour ouvrir l'application."
                 self.hintLabel.text = nil
             case (_, .verifyCurrent):
                 self.titleLabel.text = "Code actuel"
-                self.subtitleLabel.text = self.flowMode == .verifyToDisable
+                let base = self.flowMode == .verifyToDisable
                     ? "Confirmez votre code actuel pour désactiver le verrouillage."
                     : "Saisissez d'abord votre code actuel."
+                self.subtitleLabel.text = manual ? base + " Touchez ✓ pour valider." : base
                 self.hintLabel.text = nil
             case (_, .enterFirst):
                 self.titleLabel.text = "Choisir un code"
-                self.subtitleLabel.text = "Choisissez un code de 4 à 8 chiffres, puis touchez « Continuer »."
+                if self.lengthChoice == .custom {
+                    self.subtitleLabel.text = "Longueur libre : de \(PasscodeLengthChoice.customMin) à \(PasscodeLengthChoice.customMax) chiffres, puis touchez ✓. À l'ouverture, il faudra aussi toucher ✓."
+                } else {
+                    self.subtitleLabel.text = "Saisissez un code de \(self.lengthChoice.rawValue) chiffres. Il sera validé automatiquement."
+                }
                 self.hintLabel.text = "Si un mauvais code est saisi à l'ouverture, une Calculatrice Apple s'ouvrira : tapez alors votre vrai code suivi de « = »."
             case (_, .confirmFirst(let first)):
                 self.titleLabel.text = "Confirmer le code"
-                self.subtitleLabel.text = "Saisissez à nouveau vos \(first.count) chiffres."
+                self.subtitleLabel.text = manual
+                    ? "Saisissez à nouveau votre code puis touchez ✓."
+                    : "Saisissez à nouveau vos \(first.count) chiffres."
                 self.hintLabel.text = "Dans la Calculatrice leurre, tapez ce code puis « = » pour déverrouiller."
             }
         }
@@ -312,24 +480,28 @@ final class PasscodeEntryViewController_V37: UIViewController {
         let totalDots: Int
         switch (flowMode, stage) {
         case (.unlock, _), (_, .verifyCurrent):
-            totalDots = targetUnlockLength
+            // Longueur libre : on n'affiche que les chiffres tapés (la longueur reste secrète).
+            totalDots = needsManualValidation ? max(1, digits.count) : targetUnlockLength
         case (_, .enterFirst):
-            totalDots = max(4, digits.count)
+            totalDots = lengthChoice == .custom ? max(PasscodeLengthChoice.customMin, digits.count) : lengthChoice.rawValue
         case (_, .confirmFirst(let first)):
             totalDots = first.count
         }
 
+        // Codes longs : points plus petits et plus serrés (tient sur un iPhone 6).
+        let size: CGFloat = totalDots > 8 ? 10 : 14
+        dotsStack.spacing = totalDots > 8 ? 7 : 14
         for idx in 0..<totalDots {
             let filled = idx < digits.count
             let dot = UIView()
             dot.translatesAutoresizingMaskIntoConstraints = false
-            dot.layer.cornerRadius = 7
+            dot.layer.cornerRadius = size / 2
             dot.backgroundColor = filled ? accent : .clear
             dot.layer.borderWidth = 1.8
             dot.layer.borderColor = (filled ? accent : UIColor.tertiaryLabel).cgColor
             NSLayoutConstraint.activate([
-                dot.widthAnchor.constraint(equalToConstant: 14),
-                dot.heightAnchor.constraint(equalToConstant: 14)
+                dot.widthAnchor.constraint(equalToConstant: size),
+                dot.heightAnchor.constraint(equalToConstant: size)
             ])
             dotsStack.addArrangedSubview(dot)
         }
@@ -342,12 +514,13 @@ final class PasscodeEntryViewController_V37: UIViewController {
 
     private func handleDigit(_ d: String) {
         ThemeManager.shared.haptic(.light)
+        let manual = needsManualValidation
         let maxAllowed: Int
         switch (flowMode, stage) {
         case (.unlock, _), (_, .verifyCurrent):
-            maxAllowed = targetUnlockLength
+            maxAllowed = manual ? PasscodeLengthChoice.customMax : targetUnlockLength
         case (_, .enterFirst):
-            maxAllowed = 8
+            maxAllowed = lengthChoice == .custom ? PasscodeLengthChoice.customMax : lengthChoice.rawValue
         case (_, .confirmFirst(let first)):
             maxAllowed = first.count
         }
@@ -357,6 +530,8 @@ final class PasscodeEntryViewController_V37: UIViewController {
         refreshDots()
         updateRightBarButtonVisibility()
 
+        // Longueur libre : jamais de validation automatique (touche ✓).
+        guard !manual else { return }
         switch (flowMode, stage) {
         case (.unlock, _):
             if digits.count == targetUnlockLength {
@@ -367,17 +542,29 @@ final class PasscodeEntryViewController_V37: UIViewController {
                 evaluateCurrentPasscodeVerification()
             }
         case (_, .enterFirst):
-            break // User chooses 4..8 digits then taps "Continuer"
+            // Préréglage 4 / 6 / 8 : on passe à la confirmation dès le dernier chiffre.
+            if digits.count == lengthChoice.rawValue {
+                scheduleAutoAdvance()
+            }
         case (_, .confirmFirst(let first)):
             if digits.count == first.count {
-                onNextStepTap()
+                scheduleAutoAdvance()
             }
         }
+    }
+
+    /// Laisse le dernier point se remplir avant de passer à l'étape suivante.
+    private func scheduleAutoAdvance() {
+        autoAdvanceWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.onNextStepTap() }
+        autoAdvanceWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
     }
 
     private func handleDelete() {
         guard !digits.isEmpty else { return }
         ThemeManager.shared.haptic(.light)
+        autoAdvanceWork?.cancel()
         digits.removeLast()
         refreshDots()
         updateRightBarButtonVisibility()
@@ -419,7 +606,10 @@ final class PasscodeEntryViewController_V37: UIViewController {
         case .verifyCurrent:
             break
         case .enterFirst:
-            guard digits.count >= 4 else { return }
+            let valid = lengthChoice == .custom
+                ? (PasscodeLengthChoice.customMin...PasscodeLengthChoice.customMax).contains(digits.count)
+                : digits.count == lengthChoice.rawValue
+            guard valid else { return }
             ThemeManager.shared.haptic(.light)
             let chosen = digits
             digits = ""
@@ -430,6 +620,7 @@ final class PasscodeEntryViewController_V37: UIViewController {
             if digits == first {
                 ThemeManager.shared.notificationHaptic(.success)
                 AppSettings.shared.setPasscode(first)
+                PasscodeLengthChoice.storedNeedsValidation = (lengthChoice == .custom)
                 onSetupCompleted?(first)
                 dismiss(animated: true)
             } else {
