@@ -333,6 +333,12 @@ struct OfflineVideo: Codable, Identifiable {
     var partialPath: String?
     /// État affiché (« Ralenti pendant la lecture », « Nouvel essai dans 8 s »…).
     var note: String?
+    // V43.3 : téléchargement multi-connexions (MP4)
+    /// Morceaux du fichier (nil = téléchargement classique en une connexion).
+    var segments: [OfflineSegment]?
+    var totalSize: Int64?
+    /// Identifie la série de tâches en cours (ignore les tâches d'une ancienne tentative).
+    var segmentGen: String?
 
     var partialURL: URL? {
         guard let rel = partialPath, !rel.isEmpty else { return nil }
@@ -362,7 +368,7 @@ final class OfflineDownloadManager: NSObject {
 
     private var assetSession: AVAssetDownloadURLSession!
     private var fileSession: URLSession!
-    private var tasks: [String: URLSessionTask] = [:]
+    private var tasks: [String: OfflineTransferHandle] = [:]
     private var cancelledIDs = Set<String>()
     private var lastProgressNotify: [String: Double] = [:]
     private var pendingHLSLocations: [String: URL] = [:]
@@ -381,6 +387,11 @@ final class OfflineDownloadManager: NSObject {
     private var lastHLSBytes: [String: Int64] = [:]
     private var rateTimer: Timer?
     private var killedIDs = Set<String>()
+    // V43.3 : multi-connexions
+    /// Sonde « le serveur accepte-t-il les plages ? » en cours.
+    private var probingIDs = Set<String>()
+    /// Serveur sans plages pour cette vidéo → une seule connexion.
+    private var noSegmentIDs = Set<String>()
     static let maxAutoRetries = 12
 
     /// Fourni par l'AppDelegate quand iOS relance l'app pour terminer un téléchargement.
@@ -422,6 +433,7 @@ final class OfflineDownloadManager: NSObject {
         let fileConfig = URLSessionConfiguration.background(withIdentifier: Self.fileSessionID)
         fileConfig.isDiscretionary = false
         fileConfig.sessionSendsLaunchEvents = true
+        fileConfig.httpMaximumConnectionsPerHost = 16   // V43.3 : multi-connexions
         fileSession = URLSession(configuration: fileConfig, delegate: self, delegateQueue: .main)
 
         DownloadNetworkMonitor.shared.start()
@@ -430,6 +442,7 @@ final class OfflineDownloadManager: NSObject {
         nc.addObserver(self, selector: #selector(onNetworkChanged(_:)), name: .downloadNetworkChanged, object: nil)
         nc.addObserver(self, selector: #selector(onPolicyInputChanged), name: UIApplication.didEnterBackgroundNotification, object: nil)
         nc.addObserver(self, selector: #selector(onForeground), name: UIApplication.willEnterForegroundNotification, object: nil)
+        nc.addObserver(self, selector: #selector(onWillBackground), name: UIApplication.didEnterBackgroundNotification, object: nil)
 
         restoreTasks()
     }
@@ -456,6 +469,9 @@ final class OfflineDownloadManager: NSObject {
         var parts: [String] = []
         if let b = t.bytesPerSecond { parts.append(OfflineFormat.speed(b)) }
         if let r = t.secondsRemaining { parts.append(OfflineFormat.remaining(r)) }
+        if let seg = tasks[id] as? SegmentedTransfer, seg.activeConnections > 1 {
+            parts.append("\(seg.activeConnections) connexions")
+        }
         if parts.isEmpty { return "Calcul du temps restant…" }
         if t.bytesPerSecond != nil, t.secondsRemaining == nil { parts.append("calcul du temps restant…") }
         return parts.joined(separator: " · ")
@@ -747,6 +763,37 @@ final class OfflineDownloadManager: NSObject {
     private func beginTransfer(id: String, title: String, url: URL, kind: String, referer: String) {
         forceResolveIDs.remove(id)
         if kind == "mp4" {
+            // V43.3 : plusieurs connexions si le serveur accepte les plages.
+            let conns = AppSettings.shared.downloadConnections
+            if conns > 1, !noSegmentIDs.contains(id) {
+                probingIDs.insert(id)
+                update(id) { $0.state = .downloading; $0.note = "Préparation des connexions…" }
+                SegmentedTransfer.probe(url: url, referer: referer) { [weak self] total in
+                    guard let self = self else { return }
+                    self.probingIDs.remove(id)
+                    guard let e = self.entry(for: id), e.state == .downloading || e.state == .preparing,
+                          self.tasks[id] == nil, !self.cancelledIDs.contains(id) else { return }
+                    if let total = total, total >= SegmentedTransfer.minSegmentedSize {
+                        self.startSegmented(id: id, url: url, referer: referer, total: total)
+                    } else if total == nil, e.segments?.contains(where: { $0.done }) == true {
+                        // Morceaux déjà reçus mais sonde sans réponse (réseau instable) :
+                        // on réessaie plutôt que de tout reprendre en une connexion.
+                        self.scheduleRetry(id, reason: "Réseau instable")
+                    } else {
+                        self.beginSingleMP4(id: id, url: url, referer: referer)
+                    }
+                }
+                return
+            }
+            beginSingleMP4(id: id, url: url, referer: referer)
+            return
+        }
+        beginHLS(id: id, title: title, url: url, referer: referer)
+    }
+
+    /// Téléchargement MP4 classique (une seule connexion).
+    private func beginSingleMP4(id: String, url: URL, referer: String) {
+        do {
             var req = URLRequest(url: url)
             req.setValue(NativeMediaResourceLoader.defaultUserAgent, forHTTPHeaderField: "User-Agent")
             req.setValue(referer, forHTTPHeaderField: "Referer")
@@ -756,9 +803,89 @@ final class OfflineDownloadManager: NSObject {
             update(id) { $0.state = .downloading; $0.note = nil }
             heldIDs.insert(id)   // tâche neuve = suspendue ; `reconcile` la démarre si un créneau est libre
             reconcile()
-            return
         }
+    }
 
+    // MARK: V43.3 — multi-connexions
+
+    func partsDirectory(for id: String) -> URL {
+        baseDirectory.appendingPathComponent("parts/\(Self.safe(id))", isDirectory: true)
+    }
+
+    private func startSegmented(id: String, url: URL, referer: String, total: Int64) {
+        guard let e = entry(for: id) else { return }
+        let conns = AppSettings.shared.downloadConnections
+        let dir = partsDirectory(for: id)
+        var segs = e.segments
+        var gen = e.segmentGen
+        if segs == nil || gen == nil || e.totalSize != total {
+            // Nouveau fichier (ou taille différente) : nouveau découpage.
+            try? FileManager.default.removeItem(at: dir)
+            segs = SegmentedTransfer.plan(total: total, connections: conns)
+            gen = SegmentedTransfer.newGeneration()
+        } else {
+            segs = SegmentedTransfer.validated(segs ?? [], in: dir)
+        }
+        let finalSegs = segs ?? []
+        let finalGen = gen ?? SegmentedTransfer.newGeneration()
+        update(id) {
+            $0.segments = finalSegs
+            $0.totalSize = total
+            $0.segmentGen = finalGen
+            $0.state = .downloading
+            $0.note = nil
+        }
+        let t = SegmentedTransfer(id: id, generation: finalGen, url: url, referer: referer, total: total,
+                                  segments: finalSegs, session: fileSession, partsDir: dir,
+                                  destination: baseDirectory.appendingPathComponent("videos/\(Self.safe(id)).mp4"))
+        t.delegate = self
+        t.maxParallel = conns
+        tasks[id] = t
+        heldIDs.insert(id)
+        reconcile()
+    }
+
+    /// Fin / erreur d'un morceau dont le téléchargement segmenté n'existe pas (encore) en
+    /// mémoire — typiquement iOS qui réveille l'app en arrière-plan avant `restoreTasks`.
+    fileprivate func orphanChunkFinished(id: String, gen: String, index: Int,
+                                         task: URLSessionDownloadTask, location: URL) {
+        guard let e = entry(for: id), e.segmentGen == gen, var segs = e.segments,
+              segs.indices.contains(index), !segs[index].done else { return }
+        let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 206 else { return }
+        let size = (try? FileManager.default.attributesOfItem(atPath: location.path)[.size] as? NSNumber)?.int64Value ?? -1
+        guard size == segs[index].length else { return }
+        let dir = partsDirectory(for: id)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = SegmentedTransfer.partURL(in: dir, index: index)
+        try? FileManager.default.removeItem(at: dest)
+        guard (try? FileManager.default.moveItem(at: location, to: dest)) != nil else { return }
+        segs[index].done = true
+        let doneBytes = segs.filter { $0.done }.reduce(Int64(0)) { $0 + $1.length }
+        let total = max(1, e.totalSize ?? 1)
+        update(id) {
+            $0.segments = segs
+            $0.progress = min(0.999, Double(doneBytes) / Double(total))
+        }
+    }
+
+    fileprivate func orphanChunkFailed(id: String, gen: String, index: Int, error: NSError?) {
+        guard let e = entry(for: id), e.segmentGen == gen,
+              let rd = error?.userInfo[NSURLSessionDownloadTaskResumeData] as? Data else { return }
+        let dir = partsDirectory(for: id)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? rd.write(to: SegmentedTransfer.resumeURL(in: dir, index: index), options: .atomic)
+    }
+
+    @objc fileprivate func onWillBackground() {
+        // Confie toutes les parties restantes à iOS (elles continuent app fermée).
+        for (id, t) in tasks {
+            guard let seg = t as? SegmentedTransfer, !heldIDs.contains(id) else { continue }
+            seg.prepareForBackground()
+        }
+    }
+
+    private func beginHLS(id: String, title: String, url: URL, referer: String) {
         let asset = AVURLAsset(url: url, options: assetOptions(referer: referer))
         let artwork = try? Data(contentsOf: thumbnailURL(for: id))
         guard let task = assetSession.makeAssetDownloadTask(
@@ -782,6 +909,7 @@ final class OfflineDownloadManager: NSObject {
     private func restoreTasks() {
         let group = DispatchGroup()
         var found: [String: URLSessionTask] = [:]
+        var chunks: [URLSessionTask] = []
         group.enter()
         assetSession.getAllTasks { list in
             DispatchQueue.main.async {
@@ -792,7 +920,10 @@ final class OfflineDownloadManager: NSObject {
         group.enter()
         fileSession.getAllTasks { list in
             DispatchQueue.main.async {
-                for t in list { if let id = t.taskDescription { found[id] = t } }
+                for t in list {
+                    if SegmentedTransfer.parse(t.taskDescription) != nil { chunks.append(t); continue }
+                    if let id = t.taskDescription { found[id] = t }
+                }
                 group.leave()
             }
         }
@@ -801,6 +932,40 @@ final class OfflineDownloadManager: NSObject {
             for (id, t) in found {
                 if self.entry(for: id) == nil { t.cancel(); continue }
                 self.tasks[id] = t
+            }
+            // V43.3 : morceaux encore vivants → on recrée le téléchargement segmenté.
+            var byID: [String: [(Int, URLSessionDownloadTask)]] = [:]
+            for t in chunks {
+                guard let p = SegmentedTransfer.parse(t.taskDescription), let dt = t as? URLSessionDownloadTask,
+                      let e = self.entry(for: p.id), e.segmentGen == p.generation else { t.cancel(); continue }
+                guard e.isActive, self.tasks[p.id] == nil else {
+                    // En pause : on garde la progression du morceau pour plus tard.
+                    let dir = self.partsDirectory(for: p.id)
+                    dt.cancel(byProducingResumeData: { data in
+                        guard let data = data else { return }
+                        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                        try? data.write(to: SegmentedTransfer.resumeURL(in: dir, index: p.index), options: .atomic)
+                    })
+                    continue
+                }
+                byID[p.id, default: []].append((p.index, dt))
+            }
+            for (id, list) in byID {
+                guard let e = self.entry(for: id), let segs = e.segments, let total = e.totalSize,
+                      let gen = e.segmentGen, let str = e.sourceURL, let url = URL(string: str) else {
+                    list.forEach { $0.1.cancel() }
+                    continue
+                }
+                let dir = self.partsDirectory(for: id)
+                let t = SegmentedTransfer(id: id, generation: gen, url: url, referer: e.referer ?? "https://fr.pornhub.com/",
+                                          total: total, segments: SegmentedTransfer.validated(segs, in: dir),
+                                          session: self.fileSession, partsDir: dir,
+                                          destination: self.baseDirectory.appendingPathComponent("videos/\(Self.safe(id)).mp4"))
+                t.delegate = self
+                t.maxParallel = AppSettings.shared.downloadConnections
+                for (i, dt) in list { t.adopt(dt, index: i) }
+                self.tasks[id] = t
+                if e.state == .downloading { self.heldIDs.insert(id) }
             }
             var changed = false
             for i in self.entries.indices {
@@ -885,7 +1050,12 @@ final class OfflineDownloadManager: NSObject {
             $0.retryCount = nil
             $0.nextRetryAt = nil
             $0.partialPath = nil
+            $0.segments = nil
+            $0.totalSize = nil
+            $0.segmentGen = nil
         }
+        try? FileManager.default.removeItem(at: partsDirectory(for: id))
+        noSegmentIDs.remove(id)
         reconcile()
         if let e = entry(for: id) {
             DispatchQueue.main.async {
@@ -907,6 +1077,7 @@ final class OfflineDownloadManager: NSObject {
         try? FileManager.default.removeItem(at: resumeDataURL(for: e.id))
         if let pending = pendingHLSLocations[e.id] { try? FileManager.default.removeItem(at: pending) }
         pendingHLSLocations.removeValue(forKey: e.id)
+        try? FileManager.default.removeItem(at: partsDirectory(for: e.id))
     }
 
     private func saveThumbnail(for video: Video) {
@@ -1030,6 +1201,14 @@ extension OfflineDownloadManager: AVAssetDownloadDelegate, URLSessionDownloadDel
                     didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64,
                     totalBytesExpectedToWrite: Int64) {
+        if let p = SegmentedTransfer.parse(downloadTask.taskDescription) {
+            (tasks[p.id] as? SegmentedTransfer).map {
+                if $0.generation == p.generation {
+                    $0.chunkDidWrite(index: p.index, task: downloadTask, bytesWritten: bytesWritten, totalWritten: totalBytesWritten)
+                }
+            }
+            return
+        }
         guard let id = downloadTask.taskDescription else { return }
         DownloadThroughput.shared.add(bytesWritten)
         let p = totalBytesExpectedToWrite > 0 ? Double(totalBytesWritten) / Double(totalBytesExpectedToWrite) : 0
@@ -1041,6 +1220,14 @@ extension OfflineDownloadManager: AVAssetDownloadDelegate, URLSessionDownloadDel
     func urlSession(_ session: URLSession,
                     downloadTask: URLSessionDownloadTask,
                     didFinishDownloadingTo location: URL) {
+        if let p = SegmentedTransfer.parse(downloadTask.taskDescription) {
+            if let t = tasks[p.id] as? SegmentedTransfer, t.generation == p.generation {
+                t.chunkDidFinish(index: p.index, task: downloadTask, location: location)
+            } else if tasks[p.id] == nil {
+                orphanChunkFinished(id: p.id, gen: p.generation, index: p.index, task: downloadTask, location: location)
+            }
+            return
+        }
         guard let id = downloadTask.taskDescription else { return }
         if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             pendingHLSLocations.removeValue(forKey: id)
@@ -1058,6 +1245,14 @@ extension OfflineDownloadManager: AVAssetDownloadDelegate, URLSessionDownloadDel
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let p = SegmentedTransfer.parse(task.taskDescription) {
+            if let t = tasks[p.id] as? SegmentedTransfer, t.generation == p.generation {
+                t.chunkDidComplete(index: p.index, task: task, error: error as NSError?)
+            } else if tasks[p.id] == nil {
+                orphanChunkFailed(id: p.id, gen: p.generation, index: p.index, error: error as NSError?)
+            }
+            return
+        }
         guard let id = task.taskDescription else { return }
         // Tâche périmée (une nouvelle a déjà été lancée pour cette vidéo).
         if let current = tasks[id], current !== task { return }
@@ -1197,6 +1392,7 @@ extension OfflineDownloadManager {
     func hasResumableData(_ e: OfflineVideo) -> Bool {
         if FileManager.default.fileExists(atPath: resumeDataURL(for: e.id).path) { return true }
         if let p = e.partialURL, FileManager.default.fileExists(atPath: p.path) { return true }
+        if e.segments?.contains(where: { $0.done }) == true { return true }
         return tasks[e.id] != nil
     }
 
@@ -1247,7 +1443,7 @@ extension OfflineDownloadManager {
     /// Relance : `resumeData` (MP4) → paquet partiel (HLS) → même lien → nouveau lien.
     fileprivate func performRetry(_ id: String) {
         guard let e = entry(for: id), e.state == .downloading || e.state == .preparing,
-              tasks[id] == nil else { return }
+              tasks[id] == nil, !probingIDs.contains(id) else { return }
         cancelRetry(id)
         update(id) { $0.nextRetryAt = nil; $0.note = "Reprise…" }
         let title = e.video.title ?? "Vidéo"
@@ -1288,6 +1484,9 @@ extension OfflineDownloadManager {
         // Nouveau lien (le précédent a expiré ou n'est pas connu)
         if let p = e.partialURL { try? FileManager.default.removeItem(at: p) }
         try? FileManager.default.removeItem(at: resumeDataURL(for: id))
+        // Multi-connexions : les morceaux finis sont gardés (réutilisés si même taille),
+        // les données de reprise des morceaux en cours sont liées à l'ancien lien.
+        SegmentedTransfer.removeChunkResumeData(in: partsDirectory(for: id))
         update(id) { $0.partialPath = nil; $0.state = .preparing; $0.note = "Nouveau lien…" }
         let video = e.video
         let quality = e.quality
@@ -1295,7 +1494,8 @@ extension OfflineDownloadManager {
             guard let self = self else { return }
             let choice = await self.pickSource(for: video, target: quality, provided: nil)
             await MainActor.run {
-                guard let cur = self.entry(for: id), cur.state == .preparing, self.tasks[id] == nil else { return }
+                guard let cur = self.entry(for: id), cur.state == .preparing, self.tasks[id] == nil,
+                      !self.probingIDs.contains(id) else { return }
                 guard let c = choice else {
                     self.update(id) { $0.state = .downloading }
                     self.scheduleRetry(id, reason: DownloadNetworkMonitor.shared.isConnected
@@ -1330,6 +1530,10 @@ extension OfflineDownloadManager {
             if slots > 0 {
                 slots -= 1
                 t.priority = policy.lowPriority ? URLSessionTask.lowPriority : URLSessionTask.defaultPriority
+                if let seg = t as? SegmentedTransfer {
+                    // Pendant une lecture (« ralentir ») : une seule connexion.
+                    seg.maxParallel = policy.lowPriority ? 1 : AppSettings.shared.downloadConnections
+                }
                 if t.state == .suspended {
                     t.resume()
                 }
@@ -1385,5 +1589,61 @@ extension OfflineDownloadManager {
         if running > 0, let r = DownloadThroughput.shared.label { parts.append(r) }
         if PlaybackActivity.shared.isPlaying { parts.append("lecture en cours") }
         return parts.joined(separator: " · ")
+    }
+}
+
+
+// MARK: - V43.3 : délégué du téléchargement multi-connexions
+
+extension OfflineDownloadManager: SegmentedTransferDelegate {
+    func segmentedTransfer(_ t: SegmentedTransfer, downloaded: Int64, total: Int64, delta: Int64) {
+        guard tasks[t.id] === t else { return }
+        if delta > 0 { DownloadThroughput.shared.add(delta) }
+        let p = total > 0 ? Double(downloaded) / Double(total) : 0
+        recordTransfer(t.id, bytes: downloaded, progress: p, expected: total)
+        setProgress(t.id, p)
+    }
+
+    func segmentedTransferSegmentsChanged(_ t: SegmentedTransfer) {
+        guard tasks[t.id] === t, let idx = entries.firstIndex(where: { $0.id == t.id }) else { return }
+        entries[idx].segments = t.segments
+        persist()
+    }
+
+    func segmentedTransfer(_ t: SegmentedTransfer, didFinishAt url: URL) {
+        guard tasks[t.id] === t else { return }
+        complete(t.id, location: url)
+    }
+
+    func segmentedTransfer(_ t: SegmentedTransfer, didFailWith error: NSError, http: Int) {
+        guard tasks[t.id] === t, let current = entry(for: t.id) else { return }
+        let id = t.id
+        tasks.removeValue(forKey: id)
+        heldIDs.remove(id)
+        if let idx = entries.firstIndex(where: { $0.id == id }) { entries[idx].segments = t.segments }
+        persist()
+
+        if error.domain == SegmentedTransfer.errorDomain && error.code == SegmentedTransfer.rangeUnsupportedCode {
+            // Serveur sans plages : téléchargement classique.
+            noSegmentIDs.insert(id)
+            try? FileManager.default.removeItem(at: partsDirectory(for: id))
+            update(id) { $0.segments = nil; $0.totalSize = nil; $0.segmentGen = nil; $0.note = "Une seule connexion…" }
+            if let str = current.sourceURL, let url = URL(string: str) {
+                beginTransfer(id: id, title: current.video.title ?? "Vidéo", url: url, kind: "mp4",
+                              referer: current.referer ?? "https://fr.pornhub.com/")
+            } else {
+                scheduleRetry(id, reason: "Nouveau lien", immediate: true)
+            }
+            return
+        }
+        switch Self.classify(error, http: http) {
+        case .fatal(let msg):
+            fail(id, message: msg)
+        case .expiredLink:
+            forceResolveIDs.insert(id)
+            scheduleRetry(id, reason: "Lien expiré, nouveau lien demandé", immediate: (current.retryCount ?? 0) == 0)
+        case .transient(let msg, let immediate):
+            scheduleRetry(id, reason: msg, immediate: immediate)
+        }
     }
 }

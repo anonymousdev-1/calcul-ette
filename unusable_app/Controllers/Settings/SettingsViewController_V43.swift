@@ -174,6 +174,23 @@ final class SettingsViewController_V37: UIViewController {
         present(sheet, animated: true)
     }
 
+    private func presentDownloadConnectionsPicker() {
+        ThemeManager.shared.haptic()
+        let sheet = UIAlertController(title: "Connexions par vidéo",
+                                      message: "Chaque vidéo MP4 est découpée en morceaux téléchargés en parallèle. Si le serveur refuse, l'app repasse seule à une connexion et réduit le nombre si le serveur sature. S'applique aux prochains téléchargements.",
+                                      preferredStyle: .actionSheet)
+        for n in AppSettings.downloadConnectionOptions {
+            let mark = n == AppSettings.shared.downloadConnections ? " ✓" : ""
+            let rec = n == 8 ? " (recommandé)" : ""
+            sheet.addAction(UIAlertAction(title: AppSettings.downloadConnectionsLabel(n) + rec + mark, style: .default) { _ in
+                AppSettings.shared.downloadConnections = n
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Annuler", style: .cancel))
+        anchorSheet(sheet)
+        present(sheet, animated: true)
+    }
+
     private func presentCameraQualityPicker() {
         ThemeManager.shared.haptic()
         let sheet = UIAlertController(title: "Qualité d'enregistrement",
@@ -435,7 +452,7 @@ final class SettingsViewController_V37: UIViewController {
         built.append(SectionModel(
             id: .offline,
             header: "Vidéos hors ligne",
-            footer: "Les vidéos téléchargées se lisent sans connexion depuis Compte › Vidéos hors ligne. Elles restent dans l'app (invisibles dans Photos) et sont protégées par le verrouillage. Téléchargements intelligents : ils continuent en arrière-plan, reprennent seuls après une coupure ou si l'app est fermée, et laissent la priorité à la vidéo que vous regardez (un seul à la fois en priorité basse, ou en pause si la connexion est faible).",
+            footer: "Les vidéos téléchargées se lisent sans connexion depuis Compte › Vidéos hors ligne. Elles restent dans l'app (invisibles dans Photos) et sont protégées par le verrouillage. Téléchargements intelligents : ils continuent en arrière-plan, reprennent seuls après une coupure ou si l'app est fermée, et laissent la priorité à la vidéo que vous regardez (un seul à la fois en priorité basse, ou en pause si la connexion est faible). Multi-connexions : chaque vidéo est téléchargée en plusieurs morceaux à la fois pour aller plus vite.",
             rows: [
                 RowItem(
                     id: "offline_library",
@@ -487,6 +504,16 @@ final class SettingsViewController_V37: UIViewController {
                     badgeColor: .systemTeal,
                     kind: .valueNavigation(detail: s.downloadPlaybackPolicy.shortTitle) { [weak self] in
                         self?.presentDownloadPolicyPicker()
+                    }
+                ),
+                RowItem(
+                    id: "offline_connections",
+                    title: "Connexions par vidéo",
+                    subtitle: "Le fichier est découpé en morceaux téléchargés en même temps (comme Prism / IDM). Plus rapide quand le serveur limite chaque connexion.",
+                    symbol: "bolt.horizontal.fill",
+                    badgeColor: .systemOrange,
+                    kind: .valueNavigation(detail: s.downloadConnections <= 1 ? "Désactivé" : "\(s.downloadConnections)") { [weak self] in
+                        self?.presentDownloadConnectionsPicker()
                     }
                 ),
                 RowItem(
